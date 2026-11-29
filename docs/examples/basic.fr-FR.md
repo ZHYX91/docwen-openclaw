@@ -65,3 +65,5 @@ Si votre application fournit déjà un document analysé et un plan de numérota
 Les fichiers enregistrés figurent dans `output.artifacts`. Si vous déplacez le Markdown, conservez aussi ses images et leur arborescence. Si plusieurs résultats ont la même importance, `output.preferred_artifact` peut valoir `null`.
 
 Avec `warning` et `published`, les fichiers sont déjà enregistrés. Avec `unconfirmed`, vérifiez les chemins de récupération indiqués avant toute nouvelle tentative ou suppression. Pour signaler un problème, partagez uniquement `diagnostic_summary`. Le résultat complet peut contenir des chemins ou du texte du document.
+
+Si `docwen_info` renvoie `docwen_machine_host_unsupported` dans un conteneur Linux, vérifiez que le processus du Gateway peut lire les listes de processus enfants dans `/proc`. Relancez la conversion sur un hôte compatible qui donne accès à ces listes.

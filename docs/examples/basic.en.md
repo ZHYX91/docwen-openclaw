@@ -65,3 +65,5 @@ For integrations that already provide a parsed document and a numbering plan, se
 Open the files listed in `output.artifacts` and keep linked images beside the Markdown in their original folders. If several files have equal standing, `output.preferred_artifact` may be `null`.
 
 With `warning` and `published`, the files are already saved. With `unconfirmed`, inspect the returned recovery paths before retrying or deleting anything. Share only `diagnostic_summary` when reporting a problem; the full result can include paths or document text.
+
+If `docwen_info` returns `docwen_machine_host_unsupported` in a Linux container, check whether the Gateway process can read the process child lists in `/proc`. Use a supported host that exposes them before trying the conversion.

@@ -73,3 +73,5 @@
 如果返回 `status: "warning"` 且 `publication.state: "published"`，结果已经保存，按提示处理清理问题即可。如果返回 `unconfirmed`，先检查返回的恢复路径，不要直接重复转换或删除临时文件。
 
 反馈问题时只分享 `diagnostic_summary`，完整结果可能包含文件路径或文档正文。
+
+如果在 Linux 容器里运行 `docwen_info` 时出现 `docwen_machine_host_unsupported`，请检查 Gateway 进程是否可读取 `/proc` 下的子进程列表。先换到能读取这些信息的受支持宿主，再尝试转换。

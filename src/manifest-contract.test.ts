@@ -79,6 +79,7 @@ describe("package and manifest contracts", () => {
         "output.preferred_artifact",
         "unconfirmed",
         "diagnostic_summary",
+        "docwen_machine_host_unsupported",
       ]) {
         expect(examples, locale).toContain(fact);
       }

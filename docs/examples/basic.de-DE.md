@@ -65,3 +65,5 @@ Für Anwendungen, die ein bereits analysiertes Dokument und einen Nummerierungsp
 Die gespeicherten Dateien stehen unter `output.artifacts`. Verschieben Sie die Bilder mit der Markdown-Datei und behalten Sie die Ordnerstruktur bei. Bei gleichrangigen Ergebnissen kann `output.preferred_artifact` den Wert `null` haben.
 
 Bei `warning` und `published` sind die Dateien bereits gespeichert. Prüfen Sie bei `unconfirmed` die angegebenen Wiederherstellungspfade, bevor Sie den Vorgang wiederholen oder Dateien löschen. Teilen Sie für eine Fehlermeldung nur `diagnostic_summary`. Das vollständige Ergebnis kann Pfade oder Dokumenttext enthalten.
+
+Meldet `docwen_info` in einem Linux-Container `docwen_machine_host_unsupported`, prüfen Sie, ob der Gateway-Prozess die Listen der Kindprozesse unter `/proc` lesen kann. Führen Sie die Konvertierung auf einem unterstützten Host aus, auf dem diese Listen lesbar sind.
