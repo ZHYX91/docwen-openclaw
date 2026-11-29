@@ -37,7 +37,7 @@
 
 4. **先检查连接，不改动文件。** 请 OpenClaw 运行 `docwen_info`，确认 DocWen 已就绪。然后可以用 `docwen_inspect` 检查文件，用 `docwen_resources` 查找格式或模板，或用 `docwen_validate_markdown` 检查 Markdown。需要转换文件时，再启用对应工具并选择输出文件夹。
 
-转换工具需要输入文件的完整路径，以及 Gateway 电脑上的输出文件夹。请选择一个新文件夹：设置 `overwrite=true` 会替换已有输出文件夹及其全部内容。只有明确指定 `inPlace=true` 时，Markdown 编号工具才会修改原文件。写入结果无法确认时，插件不会自动重试。常见操作见[用法示例（中文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.md)，设置说明见[配置参考（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)。
+转换工具需要输入文件的完整路径，以及 Gateway 电脑上的输出文件夹。请选择一个新文件夹：设置 `overwrite=true` 会替换已有输出文件夹及其全部内容。只有明确指定 `inPlace=true` 时，Markdown 编号工具才会修改原文件。写入结果无法确认时，插件不会自动重试。常见操作见[用法示例](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.md)，设置说明见[配置参考（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)。
 
 在 Linux 上，如果插件提示输出文件系统不受支持，请改用 Linux 原生文件系统中的文件夹。WSL 挂载的 Windows 盘可能出现这种情况。
 

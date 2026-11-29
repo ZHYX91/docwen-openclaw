@@ -37,7 +37,7 @@ OpenClaw から DocWen を使って、文書のチェック、ファイルの変
 
 4. **ファイルを変更せずに接続を確認します。** OpenClaw に `docwen_info` の実行を依頼し、DocWen が使える状態か確認してください。次に、`docwen_inspect` でファイルを調べる、`docwen_resources` で形式やテンプレートを探す、`docwen_validate_markdown` で Markdown をチェックするといった操作を試せます。ファイルを変換するときは、必要なツールを許可して出力フォルダーを選びます。
 
-変換ツールには、Gateway が動作するコンピューター上の入力ファイルのフルパスと、出力フォルダーが必要です。新しいフォルダーを選んでください。`overwrite=true` を指定すると、既存の出力フォルダーを中身ごとすべて置き換えます。Markdown の見出し番号を変更する場合は、`inPlace=true` を明示的に指定すると元のファイルも更新できます。書き込みが成功したかどうか判断できない場合、プラグインは自動で再試行しません。よく使う操作は[使用例（中国語）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.md)、設定項目は[設定リファレンス（英語）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)を参照してください。
+変換ツールには、Gateway が動作するコンピューター上の入力ファイルのフルパスと、出力フォルダーが必要です。新しいフォルダーを選んでください。`overwrite=true` を指定すると、既存の出力フォルダーを中身ごとすべて置き換えます。Markdown の見出し番号を変更する場合は、`inPlace=true` を明示的に指定すると元のファイルも更新できます。書き込みが成功したかどうか判断できない場合、プラグインは自動で再試行しません。よく使う操作は[使用例](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.ja-JP.md)、設定項目は[設定リファレンス（英語）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)を参照してください。
 
 Linux で出力先のファイルシステムが未対応と表示された場合は、Linux ネイティブのファイルシステム上にあるフォルダーを選んでください。Windows のドライブを WSL にマウントしている場合などに、この問題が起きることがあります。
 

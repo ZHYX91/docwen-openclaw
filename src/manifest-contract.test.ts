@@ -61,10 +61,27 @@ describe("package and manifest contracts", () => {
       "vi-VN",
       "ar",
     ];
+    const exampleArguments = (guide: string) =>
+      [...guide.matchAll(/^```json\n([\s\S]*?)\n```$/gm)].map((match) => JSON.parse(match[1]!));
+    const englishExamples = readFileSync(new URL("../docs/examples/basic.en.md", import.meta.url), "utf8");
+    const expectedExamples = exampleArguments(englishExamples);
+    expect(expectedExamples).toHaveLength(3);
     expect(pkg.openclaw.compat.minGatewayVersion).toBe("2026.7.1-2");
     for (const locale of locales) {
       const filename = locale === "en" ? "../README.md" : `../docs/user-guides/README.${locale}.md`;
       const readme = readFileSync(fileURLToPath(new URL(filename, import.meta.url)), "utf8");
+      const examplesFile = locale === "zh-CN" ? "basic.md" : `basic.${locale}.md`;
+      expect(readme).toContain(`/docs/examples/${examplesFile})`);
+      const examples = readFileSync(new URL(`../docs/examples/${examplesFile}`, import.meta.url), "utf8");
+      expect(exampleArguments(examples), locale).toEqual(expectedExamples);
+      for (const fact of [
+        "output.artifacts",
+        "output.preferred_artifact",
+        "unconfirmed",
+        "diagnostic_summary",
+      ]) {
+        expect(examples, locale).toContain(fact);
+      }
       for (const fact of [
         pkg.openclaw.compat.pluginApi,
         "convert.markdown_source.to_docx",

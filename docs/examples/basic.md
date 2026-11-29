@@ -2,6 +2,8 @@
 
 下面的路径只是示例，请换成运行 OpenClaw Gateway 的电脑上的实际路径。先用 `docwen_info` 检查 DocWen 是否可用；转换前需要启用对应工具，并指定保存结果的文件夹。
 
+默认的 `language: "auto"` 会在支持语言选项的操作中使用 DocWen 保存的输出语言，文档正文保留原有语言。
+
 ## Word 转 Markdown，并保留图片
 
 先调用 `docwen_inspect` 检查文件：
@@ -69,3 +71,5 @@
 成功后，`output.artifacts` 列出本次保存的全部文件。如果 DocWen 指定了首选文件，`output.preferred_artifact` 会给出它的路径。如果几个文件同等重要，且 DocWen 没有指定首选项，这个字段为 `null`。Markdown 引用的图片也在结果文件夹中，移动结果时应一起保留。
 
 如果返回 `status: "warning"` 且 `publication.state: "published"`，结果已经保存，按提示处理清理问题即可。如果返回 `unconfirmed`，先检查返回的恢复路径，不要直接重复转换或删除临时文件。
+
+反馈问题时只分享 `diagnostic_summary`，完整结果可能包含文件路径或文档正文。
