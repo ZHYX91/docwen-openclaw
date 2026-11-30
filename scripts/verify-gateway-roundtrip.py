@@ -92,7 +92,7 @@ def verify(repo, archive, core):
                     raise TimeoutError("Gateway startup timed out")
                 info = invoke(url, token, "docwen_info", {})
                 protocol = info["machine_protocol"]
-                assert protocol["name"] == "docwen.machine" and protocol["major"] == 2, protocol
+                assert (protocol["name"], protocol["major"], protocol["minor"]) == ("docwen.machine", 2, 0), protocol
                 assert info["artifact_bundle_schema"] == "docwen.artifact_bundle.v3"
                 print("Gateway registration and Core information:", info["server"], flush=True)
                 docx = convert(url, token, source, root / "word", "docx")

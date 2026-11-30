@@ -48,6 +48,11 @@ jobs:
       - name: Invoke the installed Gateway and verify both returned files
         run: |
           python3 scripts/verify-gateway-roundtrip.py product "$RUNNER_TEMP/docwen-plugin/openclaw-docwen-3.1.5.tgz" "$RUNNER_TEMP/core/DocWenCLI-0.24.1-linux-x64/DocWenCLI"
+      - name: Compare the actual released plugin on the same Gateway and Core
+        run: |
+          curl --fail --location --retry 2 --output "$RUNNER_TEMP/released-openclaw-docwen.tgz" https://github.com/ZHYX91/docwen-openclaw/releases/download/3.1.5/openclaw-docwen-3.1.5.tgz
+          (cd "$RUNNER_TEMP" && echo '91b75a1656c4d29501c230a1fed0412b6d15b16d0fa79552c3b7af6ded2de479  released-openclaw-docwen.tgz' | sha256sum --check)
+          python3 scripts/verify-gateway-roundtrip.py product "$RUNNER_TEMP/released-openclaw-docwen.tgz" "$RUNNER_TEMP/core/DocWenCLI-0.24.1-linux-x64/DocWenCLI"
       - name: Check out the Core candidates
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
