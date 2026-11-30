@@ -9,7 +9,7 @@ jobs:
   gateway:
     if: github.head_ref == 'qa/installed-gateway-candidate-roundtrip'
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -48,3 +48,40 @@ jobs:
       - name: Invoke the installed Gateway and verify both returned files
         run: |
           python3 scripts/verify-gateway-roundtrip.py product "$RUNNER_TEMP/docwen-plugin/openclaw-docwen-3.1.5.tgz" "$RUNNER_TEMP/core/DocWenCLI-0.24.1-linux-x64/DocWenCLI"
+      - name: Check out the Core candidates
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ZHYX91/docwen
+          ref: be389555cf955d4c8926c5be3d1158de17482054
+          path: core-candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the combined Core source tree
+        working-directory: core-candidate
+        run: |
+          git fetch --no-tags origin e6d7b3b7aa605c1dc3ba7f18c9b59a0ae4c03bba a832fa32afbf783a641f7f082bc5b024becdc8fe 47c1800590d85f61a1ad51c4637ce544803070cb
+          git -c user.name=Verification -c user.email=verification@localhost merge --no-edit e6d7b3b7aa605c1dc3ba7f18c9b59a0ae4c03bba a832fa32afbf783a641f7f082bc5b024becdc8fe 47c1800590d85f61a1ad51c4637ce544803070cb
+          test "$(git rev-parse 'HEAD^{tree}')" = 0b8ca54afc0612e1080fef2fff3e6e98cc767894
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          version: "0.12.0"
+          python-version: "3.12.13"
+          enable-cache: true
+          cache-dependency-glob: core-candidate/uv.lock
+      - name: Install the locked Core candidate
+        working-directory: core-candidate
+        run: uv sync --frozen --extra test --extra dev --extra lint
+      - name: Verify the same Gateway plugin with the candidate CLI
+        run: |
+          python3 scripts/verify-gateway-roundtrip.py product "$RUNNER_TEMP/docwen-plugin/openclaw-docwen-3.1.5.tgz" core-candidate/.venv/bin/docwen
+      - name: Run the combined Core Linux platform suite
+        working-directory: core-candidate
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: "1"
+          DOCWEN_GUI_DISABLE_STATE_SAVE: "1"
+          QT_QPA_PLATFORM: offscreen
+          DOCWEN_PYTEST_XDIST: "1"
+          DOCWEN_PYTEST_XDIST_WORKERS: auto
+        run: |
+          uv run python tools/qa.py --tests-only --suite platform --pytest-runtime-root "$RUNNER_TEMP/core-qa" --own-pytest-runtime --report-output "$RUNNER_TEMP/core-qa-reports"
