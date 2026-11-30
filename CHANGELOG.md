@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.6 - 2026-11-30
+
+- Report the same actionable size-limit error for oversized Machine requests and responses. Preserve ordinary initialization errors and identify incompatible protocol versions explicitly.
+- Add worked document conversion examples in all twelve supported languages, including output and recovery guidance.
+
 ## 3.1.5 - 2026-11-28
 
 - Protect source documents and linked resources during output replacement and in-place numbering. Preserve restrictive permissions on Linux output folders.
