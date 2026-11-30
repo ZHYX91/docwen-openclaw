@@ -78,7 +78,9 @@ jobs:
         run: uv sync --frozen --extra test --extra dev --extra lint
       - name: Verify the same Gateway plugin with the candidate CLI
         run: |
-          python3 scripts/verify-gateway-roundtrip.py product "$RUNNER_TEMP/docwen-plugin/openclaw-docwen-3.1.5.tgz" core-candidate/.venv/bin/docwen
+          # Gateway requires the canonical executable name; this lane uses the installed source entry.
+          install -m 0755 core-candidate/.venv/bin/docwen "$RUNNER_TEMP/DocWenCLI"
+          python3 scripts/verify-gateway-roundtrip.py product "$RUNNER_TEMP/docwen-plugin/openclaw-docwen-3.1.5.tgz" "$RUNNER_TEMP/DocWenCLI"
       - name: Run the combined Core Linux platform suite
         working-directory: core-candidate
         env:
