@@ -240,7 +240,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/fetch-docwen-release.mjs fetch ${{ matrix.platform }} "${{ runner.temp }}/docwen-core" "${{ runner.temp }}/docwen-core-pin/DOCWEN-CORE.json"
-      - name: Run packaged Machine acceptance on Ubuntu
+      - name: Run packaged Machine and Gateway acceptance on Ubuntu
         if: runner.os == 'Linux'
         shell: bash
         run: |
@@ -258,6 +258,8 @@ jobs:
           export DOCWEN_TEST_SIZE_BYTES="$(stat -c '%s' -- "$binary")"
           export DOCWEN_TEST_VERSION="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).version' "$record")"
           npm run acceptance:docwen-package
+          python3 scripts/verify-gateway-roundtrip.py \
+            "$DOCWEN_PLUGIN_CANDIDATE_DIR" "$DOCWEN_TEST_BINARY" "$DOCWEN_TEST_VERSION"
       - name: Run packaged Machine acceptance on Windows
         if: runner.os == 'Windows'
         shell: pwsh
