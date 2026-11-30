@@ -645,8 +645,9 @@ describe("DocWen Machine Protocol client", () => {
       params,
       timeoutMs: 1_000,
     });
-    await expect(operation).rejects.toMatchObject({ code: "docwen_machine_frame_too_large" });
     const failure: unknown = await operation.catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(DocWenMachineError);
+    expect(failure).toMatchObject({ code: "docwen_machine_frame_too_large" });
     expect(diagnosticSummary({ error: failure })).toMatchObject({
       error_code: "docwen_machine_frame_too_large",
       error_category: "resource_exhausted",

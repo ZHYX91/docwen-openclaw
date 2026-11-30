@@ -1,10 +1,8 @@
-import type { JsonObject } from "./machine-framing.js";
-
 export class DocWenMachineError extends Error {
   constructor(
     readonly code: string,
     message: string,
-    readonly details: JsonObject = {},
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = "DocWenMachineError";
