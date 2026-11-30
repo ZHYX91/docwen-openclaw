@@ -1,98 +1,79 @@
-name: Verify the combined candidates in OpenClaw Gateway
+name: Verify the exact OpenClaw release candidate in Gateway
 
 on: pull_request
 
 permissions:
   contents: read
+  actions: read
+  attestations: read
 
 jobs:
   gateway:
-    if: github.head_ref == 'qa/installed-gateway-candidate-roundtrip'
+    if: github.head_ref == 'qa/installed-gateway-candidate-roundtrip' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 15
+    env:
+      PLUGIN_RUN: "46372203008"
+      PLUGIN_ARTIFACT: "15355405874"
+      PLUGIN_ARTIFACT_DIGEST: "sha256:db74bdb802e9f9322d7a3ab360eab3ad635688b9e0999e78a2e517ff2f0bd8b3"
+      PLUGIN_COMMIT: "f4165b8b49bfccbf23b5ce0c240c3ed1e20d0162"
+      PLUGIN_SHA256: "d05ac2a5fa273e224b975e35ca9f8bfdc47f9b3695e1c0cafb2ab495b0ebd440"
+      CORE_VERSION: "0.24.1"
+      CORE_ARCHIVE_SHA256: "473d156559c0dd5797298e926cf32e53caaf7f419cf350e133f30c509aaa252e"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Check out plugin candidates
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 75153bdfa9a8b1f3adb4ecd5ba68de8ddf666f61
+          ref: f4165b8b49bfccbf23b5ce0c240c3ed1e20d0162
           path: product
-          fetch-depth: 0
           persist-credentials: false
-      - name: Verify the combined source tree
-        working-directory: product
-        run: |
-          git fetch --no-tags origin bce5f08307be2c3ad7dc45d932561c0f67938848 9b50cd8fb806a1221bb02c1316dba5642fe1afcc
-          git -c user.name=Verification -c user.email=verification@localhost merge --no-edit bce5f08307be2c3ad7dc45d932561c0f67938848 9b50cd8fb806a1221bb02c1316dba5642fe1afcc
-          test "$(git rev-parse 'HEAD^{tree}')" = f94a4b67376686f96d1ebf1d41f43ecc80008132
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
           node-version-file: product/.node-version
           cache: npm
           cache-dependency-path: product/package-lock.json
-      - name: Build one plugin archive
+      - name: Install the exact Gateway host
         working-directory: product
         run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PLUGIN_COMMIT"
           npm install --global npm@11.17.0
+          test "$(npm --version)" = "11.17.0"
           npm ci
-          npm run release:build -- "$RUNNER_TEMP/docwen-plugin"
-      - name: Verify and unpack the official Core CLI
-        run: |
-          curl --fail --location --retry 2 --output "$RUNNER_TEMP/docwen-cli.tar.gz" https://github.com/ZHYX91/docwen/releases/download/0.24.1/DocWenCLI-0.24.1-linux-x64.tar.gz
-          cd "$RUNNER_TEMP"
-          echo '473d156559c0dd5797298e926cf32e53caaf7f419cf350e133f30c509aaa252e  docwen-cli.tar.gz' | sha256sum --check
-          mkdir -p core
-          tar -xzf docwen-cli.tar.gz -C core
-      - name: Invoke the installed Gateway and verify both returned files
-        run: |
-          python3 scripts/verify-gateway-roundtrip.py product "$RUNNER_TEMP/docwen-plugin/openclaw-docwen-3.1.5.tgz" "$RUNNER_TEMP/core/DocWenCLI-0.24.1-linux-x64/DocWenCLI"
-      - name: Compare the actual released plugin on the same Gateway and Core
-        run: |
-          curl --fail --location --retry 2 --output "$RUNNER_TEMP/released-openclaw-docwen.tgz" https://github.com/ZHYX91/docwen-openclaw/releases/download/3.1.5/openclaw-docwen-3.1.5.tgz
-          (cd "$RUNNER_TEMP" && echo '91b75a1656c4d29501c230a1fed0412b6d15b16d0fa79552c3b7af6ded2de479  released-openclaw-docwen.tgz' | sha256sum --check)
-          python3 scripts/verify-gateway-roundtrip.py product "$RUNNER_TEMP/released-openclaw-docwen.tgz" "$RUNNER_TEMP/core/DocWenCLI-0.24.1-linux-x64/DocWenCLI"
-      - name: Check out the Core candidates
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: ZHYX91/docwen
-          ref: be389555cf955d4c8926c5be3d1158de17482054
-          path: core-candidate
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Verify the combined Core source tree
-        working-directory: core-candidate
-        run: |
-          git fetch --no-tags origin e6d7b3b7aa605c1dc3ba7f18c9b59a0ae4c03bba a832fa32afbf783a641f7f082bc5b024becdc8fe 47c1800590d85f61a1ad51c4637ce544803070cb
-          git -c user.name=Verification -c user.email=verification@localhost merge --no-edit e6d7b3b7aa605c1dc3ba7f18c9b59a0ae4c03bba a832fa32afbf783a641f7f082bc5b024becdc8fe 47c1800590d85f61a1ad51c4637ce544803070cb
-          test "$(git rev-parse 'HEAD^{tree}')" = 0b8ca54afc0612e1080fef2fff3e6e98cc767894
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-        with:
-          version: "0.12.0"
-          python-version: "3.12.13"
-          enable-cache: true
-          cache-dependency-glob: core-candidate/uv.lock
-      - name: Install the locked Core candidate
-        working-directory: core-candidate
-        run: uv sync --frozen --extra test --extra dev --extra lint
-      - name: Verify the same Gateway plugin with the candidate CLI
-        run: |
-          # Gateway requires the canonical executable name; this lane uses the installed source entry.
-          install -m 0755 core-candidate/.venv/bin/docwen "$RUNNER_TEMP/DocWenCLI"
-          python3 scripts/verify-gateway-roundtrip.py product "$RUNNER_TEMP/docwen-plugin/openclaw-docwen-3.1.5.tgz" "$RUNNER_TEMP/DocWenCLI"
-      - name: Install the Core Linux Qt test libraries
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
-      - name: Run the combined Core Linux platform suite
-        working-directory: core-candidate
+      - name: Bind the exact candidate artifact digest
         env:
-          PYTHONIOENCODING: utf-8
-          PYTHONUTF8: "1"
-          DOCWEN_GUI_DISABLE_STATE_SAVE: "1"
-          QT_QPA_PLATFORM: offscreen
-          DOCWEN_PYTEST_XDIST: "1"
-          DOCWEN_PYTEST_XDIST_WORKERS: auto
+          GH_TOKEN: ${{ github.token }}
         run: |
-          uv run python tools/qa.py --tests-only --suite platform --pytest-runtime-root "$RUNNER_TEMP/core-qa" --own-pytest-runtime --report-output "$RUNNER_TEMP/core-qa-reports"
+          actual="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$PLUGIN_ARTIFACT"             --jq '[.id, .workflow_run.id, .workflow_run.head_sha, .digest, .expired] | map(tostring) | join(" ")')"
+          test "$actual" = "$PLUGIN_ARTIFACT $PLUGIN_RUN $PLUGIN_COMMIT $PLUGIN_ARTIFACT_DIGEST false"
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ env.PLUGIN_ARTIFACT }}
+          run-id: ${{ env.PLUGIN_RUN }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}/docwen-plugin
+      - name: Verify provenance and the public Core archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for name in CANDIDATE.json openclaw-docwen-3.1.6.tgz; do
+            gh attestation verify "$RUNNER_TEMP/docwen-plugin/$name"               --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"               --source-ref refs/heads/release/3.1.6 --source-digest "$PLUGIN_COMMIT" --deny-self-hosted-runners
+          done
+          name="DocWenCLI-$CORE_VERSION-linux-x64.tar.gz"
+          archive="$RUNNER_TEMP/$name"
+          test "$(gh api "repos/ZHYX91/docwen/releases/tags/$CORE_VERSION" --jq '.immutable')" = true
+          curl --fail --location --retry 2 --output "$archive" "https://github.com/ZHYX91/docwen/releases/download/$CORE_VERSION/$name"
+          printf '%s  %s\n' "$CORE_ARCHIVE_SHA256" "$archive" | sha256sum --check
+          mkdir "$RUNNER_TEMP/core"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/core"
+      - name: Install the retained plugin and read back the live Gateway round trip
+        run: |
+          set -euo pipefail
+          core="$RUNNER_TEMP/core/DocWenCLI-$CORE_VERSION-linux-x64/DocWenCLI"
+          core_sha256="$(sha256sum -- "$core" | cut -d' ' -f1)"
+          python3 scripts/verify-gateway-roundtrip.py product/node_modules/openclaw/openclaw.mjs             "$RUNNER_TEMP/docwen-plugin/openclaw-docwen-3.1.6.tgz" "$RUNNER_TEMP/docwen-plugin/CANDIDATE.json"             "$core" "$PLUGIN_SHA256" "$core_sha256" "$CORE_VERSION"
