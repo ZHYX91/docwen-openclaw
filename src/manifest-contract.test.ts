@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { getToolPluginMetadata } from "openclaw/plugin-sdk/tool-plugin";
+import { Check } from "typebox/value";
 import { describe, expect, it } from "vitest";
 
+import plugin from "./index.js";
 import { READ_TOOL_NAMES, TOOL_NAMES, WRITE_TOOL_NAMES } from "./tools/catalog.js";
 
 const manifestPath = fileURLToPath(new URL("../openclaw.plugin.json", import.meta.url));
@@ -65,7 +68,17 @@ describe("package and manifest contracts", () => {
       [...guide.matchAll(/^```json\n([\s\S]*?)\n```$/gm)].map((match) => JSON.parse(match[1]!));
     const englishExamples = readFileSync(new URL("../docs/examples/basic.en.md", import.meta.url), "utf8");
     const expectedExamples = exampleArguments(englishExamples);
-    expect(expectedExamples).toHaveLength(3);
+    const exampleTools = ["docwen_inspect", "docwen_convert", "docwen_convert"];
+    expect(expectedExamples).toHaveLength(exampleTools.length);
+    const catalog = getToolPluginMetadata(plugin)?.tools ?? [];
+    for (const [index, name] of exampleTools.entries()) {
+      const tool = catalog.find((entry) => entry.name === name);
+      expect(tool, `Worked example needs a registered ${name} tool`).toBeDefined();
+      expect(
+        Check(tool!.parameters, expectedExamples[index]),
+        `Example ${index + 1} must pass the public ${name} schema`,
+      ).toBe(true);
+    }
     expect(pkg.openclaw.compat.minGatewayVersion).toBe("2026.7.1-2");
     for (const locale of locales) {
       const filename = locale === "en" ? "../README.md" : `../docs/user-guides/README.${locale}.md`;
