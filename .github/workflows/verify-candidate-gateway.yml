@@ -81,6 +81,10 @@ jobs:
           # Gateway requires the canonical executable name; this lane uses the installed source entry.
           install -m 0755 core-candidate/.venv/bin/docwen "$RUNNER_TEMP/DocWenCLI"
           python3 scripts/verify-gateway-roundtrip.py product "$RUNNER_TEMP/docwen-plugin/openclaw-docwen-3.1.5.tgz" "$RUNNER_TEMP/DocWenCLI"
+      - name: Install the Core Linux Qt test libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
       - name: Run the combined Core Linux platform suite
         working-directory: core-candidate
         env:
