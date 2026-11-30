@@ -14,8 +14,10 @@ import {
   type ProcessTreeOwnership,
 } from "../process/runner.js";
 import { validateBundleFields, validateBundlePages } from "./bundle-metadata.js";
+import { DocWenMachineError } from "./machine-error.js";
 import { encodeMachineFrame, isJsonObject, MachineFrameDecoder, type JsonObject } from "./machine-framing.js";
 
+export { DocWenMachineError } from "./machine-error.js";
 export type { JsonObject } from "./machine-framing.js";
 
 const CLIENT_NAME = "DocWen OpenClaw";
@@ -28,17 +30,6 @@ const MAX_ARTIFACT_COUNT = 256;
 const MAX_ARTIFACT_BYTES = 512 * 1024 * 1024;
 const MAX_ARTIFACT_BUNDLE_BYTES = 1024 * 1024 * 1024;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
-
-export class DocWenMachineError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly details: JsonObject = {},
-  ) {
-    super(message);
-    this.name = "DocWenMachineError";
-  }
-}
 
 // Keep cleanup evidence without mutating (possibly frozen) caller errors.
 const processCleanupFailures = new WeakMap<Error, DocWenMachineError>();
@@ -322,7 +313,12 @@ class MachineSession {
     if (message.id !== id || message.jsonrpc !== "2.0")
       throw protocolError(`unexpected JSON-RPC response for ${method}`);
     if (isJsonObject(message.error)) {
-      if (method === "initialize" && message.error.code === -32602) {
+      if (
+        method === "initialize" &&
+        message.error.code === -32602 &&
+        isJsonObject(message.error.data) &&
+        message.error.data.code === "incompatible_protocol"
+      ) {
         throw new DocWenMachineError(
           "docwen_machine_incompatible_version",
           "DocWen Machine Protocol 2.0 is required. Update DocWen and its client together.",
@@ -1036,7 +1032,9 @@ function remoteTaskError(params: JsonObject): DocWenMachineError {
 }
 
 function protocolError(error: unknown): DocWenMachineError {
-  return new DocWenMachineError("docwen_machine_protocol_error", errorMessage(error));
+  return error instanceof DocWenMachineError
+    ? error
+    : new DocWenMachineError("docwen_machine_protocol_error", errorMessage(error));
 }
 
 function integrityError(message: string): DocWenMachineError {
