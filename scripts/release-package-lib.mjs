@@ -66,6 +66,8 @@ export const RELEASE_FILES = Object.freeze(
     "dist/docwen/publish-path.js",
     "dist/docwen/machine-client.d.ts",
     "dist/docwen/machine-client.js",
+    "dist/docwen/machine-error.d.ts",
+    "dist/docwen/machine-error.js",
     "dist/docwen/machine-framing.d.ts",
     "dist/docwen/machine-framing.js",
     "dist/docwen/path.d.ts",

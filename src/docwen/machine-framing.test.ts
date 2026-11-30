@@ -6,7 +6,7 @@ describe("DocWen Machine Protocol framing", () => {
   it("rejects high-bit header aliases instead of masking them to ASCII", () => {
     const frame = Buffer.from("Content-Length: 2\r\n\r\n{}", "ascii");
     frame[0] = 0xc3; // ASCII decoding used to turn this byte into C.
-    expect(() => new MachineFrameDecoder().feed(frame)).toThrow("docwen_machine_invalid_frame_header");
+    expect(() => new MachineFrameDecoder().feed(frame)).toThrow("Invalid DocWen Machine frame header.");
   });
 
   it.each([
@@ -14,7 +14,7 @@ describe("DocWen Machine Protocol framing", () => {
     Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("{}")]),
   ])("rejects malformed UTF-8 and a leading BOM", (body) => {
     const frame = Buffer.concat([Buffer.from("Content-Length: " + body.length + "\r\n\r\n", "ascii"), body]);
-    expect(() => new MachineFrameDecoder().feed(frame)).toThrow("docwen_machine_invalid_frame_payload");
+    expect(() => new MachineFrameDecoder().feed(frame)).toThrow("Invalid DocWen Machine frame payload.");
   });
 
   it("preserves multibyte characters split at every byte boundary", () => {
@@ -58,16 +58,16 @@ describe("DocWen Machine Protocol framing", () => {
 
   it("rejects LF-only, extra headers, non-object payloads, and truncated bodies", () => {
     expect(() => new MachineFrameDecoder().feed(Buffer.from("Content-Length: 2\n\n{}"))).toThrow(
-      "docwen_machine_invalid_frame_header",
+      "Invalid DocWen Machine frame header.",
     );
     expect(() => new MachineFrameDecoder().feed(Buffer.from("Content-Length: 2\r\nX: 1\r\n\r\n{}"))).toThrow(
-      "docwen_machine_invalid_frame_header",
+      "Invalid DocWen Machine frame header.",
     );
     expect(() => new MachineFrameDecoder().feed(Buffer.from("Content-Length: 2\r\n\r\n[]"))).toThrow(
-      "docwen_machine_invalid_frame_payload",
+      "Invalid DocWen Machine frame payload.",
     );
     const decoder = new MachineFrameDecoder();
     decoder.feed(Buffer.from("Content-Length: 3\r\n\r\n{}"));
-    expect(() => decoder.finish()).toThrow("docwen_machine_truncated_frame");
+    expect(() => decoder.finish()).toThrow("Incomplete DocWen Machine frame.");
   });
 });

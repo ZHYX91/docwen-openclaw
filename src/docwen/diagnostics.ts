@@ -44,9 +44,6 @@ register("configuration", "check_binary_configuration", [
 register("protocol", "check_compatibility", [
   "docwen_machine_incompatible_version",
   "docwen_machine_protocol_error",
-  "docwen_machine_invalid_frame_header",
-  "docwen_machine_invalid_frame_payload",
-  "docwen_machine_truncated_frame",
   "docwen_validation_report_invalid",
   "docwen_bundle_shape_invalid",
 ]);
@@ -139,9 +136,7 @@ export function diagnosticSummary({
   diagnosticCount?: number;
 } = {}): JsonObject {
   const machineError = error instanceof DocWenMachineError ? error : undefined;
-  // Recognize exact legacy local error constants as well as typed errors.
-  // Matching the complete finite constant does not export arbitrary error text.
-  const candidate = machineError?.code ?? (error instanceof Error ? error.message : undefined);
+  const candidate = machineError?.code;
   const local =
     typeof candidate === "string" && Object.hasOwn(LOCAL_FAILURES, candidate)
       ? LOCAL_FAILURES[candidate]

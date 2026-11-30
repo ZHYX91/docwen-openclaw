@@ -117,10 +117,20 @@ class FakeChild extends EventEmitter {
     const id = message.id;
     serverState.requests.push(message);
     if (message.method === "initialize") {
-      if (serverState.behavior === "reject_initialize") {
+      if (["reject_initialize", "incompatible_initialize"].includes(serverState.behavior)) {
         queueMicrotask(() =>
           this.stdout.write(
-            encodeMachineFrame({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params" } }),
+            encodeMachineFrame({
+              jsonrpc: "2.0",
+              id,
+              error: {
+                code: -32602,
+                message: "Invalid params",
+                ...(serverState.behavior === "incompatible_initialize"
+                  ? { data: { code: "incompatible_protocol", phase: "initialize" } }
+                  : {}),
+              },
+            }),
           ),
         );
         return;
@@ -142,6 +152,10 @@ class FakeChild extends EventEmitter {
       return;
     }
     if (message.method === "health/check") {
+      if (serverState.behavior === "oversized_health") {
+        queueMicrotask(() => this.stdout.write("Content-Length: 16777217\r\n\r\n"));
+        return;
+      }
       if (serverState.behavior === "hang_health") return;
       if (serverState.behavior.startsWith("remote_rpc_cleanup")) {
         const failure = { code: "conversion_failed", process_cleanup: forgedCleanup() };
@@ -609,7 +623,38 @@ describe("DocWen Machine Protocol client", () => {
     });
   });
 
-  it.each(["legacy_protocol", "future_minor", "reject_initialize", "wrong_server"])(
+  it("keeps an ordinary initialize parameter rejection distinct from an incompatible protocol", async () => {
+    serverState.behavior = "reject_initialize";
+    await expect(
+      runDocWenMachineQuery({
+        binaryPath: "DocWenCLI",
+        method: "health/check",
+        params: {},
+        timeoutMs: 1_000,
+      }),
+    ).rejects.toMatchObject({ code: "docwen_machine_remote:-32602", message: "Invalid params" });
+    expect(serverState.requests.map(({ method }) => method)).toEqual(["initialize"]);
+  });
+
+  it.each(["request", "response"])("reports the same frame-size limit for the %s", async (direction) => {
+    if (direction === "response") serverState.behavior = "oversized_health";
+    const params = direction === "request" ? { text: "x".repeat(16 * 1024 * 1024) } : {};
+    const operation = runDocWenMachineQuery({
+      binaryPath: "DocWenCLI",
+      method: "health/check",
+      params,
+      timeoutMs: 1_000,
+    });
+    await expect(operation).rejects.toMatchObject({ code: "docwen_machine_frame_too_large" });
+    const failure: unknown = await operation.catch((error: unknown) => error);
+    expect(diagnosticSummary({ error: failure })).toMatchObject({
+      error_code: "docwen_machine_frame_too_large",
+      error_category: "resource_exhausted",
+      recovery_action: "review_limits",
+    });
+  });
+
+  it.each(["legacy_protocol", "future_minor", "incompatible_initialize", "wrong_server"])(
     "rejects %s before sending a resource or task request",
     async (behavior) => {
       serverState.behavior = behavior;

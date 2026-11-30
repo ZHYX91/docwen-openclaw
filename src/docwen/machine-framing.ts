@@ -1,5 +1,7 @@
 import { TextDecoder } from "node:util";
 
+import { DocWenMachineError } from "./machine-error.js";
+
 const UTF8_DECODER = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 const HEADER_LIMIT_BYTES = 64;
@@ -9,7 +11,11 @@ export type JsonObject = Record<string, unknown>;
 
 export function encodeMachineFrame(message: JsonObject): Buffer {
   const body = Buffer.from(JSON.stringify(message), "utf8");
-  if (body.length > MAX_MESSAGE_BYTES) throw new Error("docwen_machine_frame_too_large");
+  if (body.length > MAX_MESSAGE_BYTES)
+    throw new DocWenMachineError(
+      "docwen_machine_frame_too_large",
+      "DocWen Machine frame exceeds the 16 MiB limit.",
+    );
   return Buffer.concat([Buffer.from(`Content-Length: ${body.length}\r\n\r\n`, "ascii"), body]);
 }
 
@@ -29,16 +35,26 @@ export class MachineFrameDecoder {
         const headerEnd = header.indexOf("\r\n\r\n");
         if (headerEnd < 0) {
           if (header.length === HEADER_LIMIT_BYTES || header.indexOf("\n\n") >= 0)
-            throw new Error("docwen_machine_invalid_frame_header");
+            throw new DocWenMachineError(
+              "docwen_machine_protocol_error",
+              "Invalid DocWen Machine frame header.",
+            );
           this.header = Buffer.from(header);
           break;
         }
         const headerLength = headerEnd + 4;
         const match = HEADER_PATTERN.exec(header.toString("latin1", 0, headerLength));
-        if (!match?.[1]) throw new Error("docwen_machine_invalid_frame_header");
+        if (!match?.[1])
+          throw new DocWenMachineError(
+            "docwen_machine_protocol_error",
+            "Invalid DocWen Machine frame header.",
+          );
         const length = Number(match[1]);
         if (!Number.isSafeInteger(length) || length > MAX_MESSAGE_BYTES)
-          throw new Error("docwen_machine_frame_too_large");
+          throw new DocWenMachineError(
+            "docwen_machine_frame_too_large",
+            "DocWen Machine frame exceeds the 16 MiB limit.",
+          );
         offset += headerLength - this.header.length;
         this.header = Buffer.alloc(0);
         if (chunk.length - offset >= length) {
@@ -62,7 +78,8 @@ export class MachineFrameDecoder {
   }
 
   finish(): void {
-    if (this.header.length || this.body) throw new Error("docwen_machine_truncated_frame");
+    if (this.header.length || this.body)
+      throw new DocWenMachineError("docwen_machine_protocol_error", "Incomplete DocWen Machine frame.");
   }
 }
 
@@ -71,9 +88,10 @@ function decodeBody(body: Buffer): JsonObject {
   try {
     value = JSON.parse(UTF8_DECODER.decode(body));
   } catch {
-    throw new Error("docwen_machine_invalid_frame_payload");
+    throw new DocWenMachineError("docwen_machine_protocol_error", "Invalid DocWen Machine frame payload.");
   }
-  if (!isJsonObject(value)) throw new Error("docwen_machine_invalid_frame_payload");
+  if (!isJsonObject(value))
+    throw new DocWenMachineError("docwen_machine_protocol_error", "Invalid DocWen Machine frame payload.");
   return value;
 }
 

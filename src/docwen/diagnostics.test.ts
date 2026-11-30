@@ -122,9 +122,15 @@ describe("shareable diagnostic snapshot", () => {
     ["docwen_binary_path_required", "check_binary_configuration"],
     ["docwen_machine_incompatible_version", "check_compatibility"],
   ])("provides a cause-specific recovery action for %s", (code, action) => {
-    const error =
-      code === "docwen_binary_path_required" ? new Error(code) : new DocWenMachineError(code, "secret");
+    const error = new DocWenMachineError(code, "secret");
     expect(diagnosticSummary({ error }).recovery_action).toBe(action);
+  });
+
+  it("does not infer a local failure code from arbitrary error text", () => {
+    expect(diagnosticSummary({ error: new Error("docwen_binary_path_required") })).toMatchObject({
+      error_code: "unknown",
+      error_category: "unknown",
+    });
   });
 
   it("preserves cancellation classification through publication failure", () => {
