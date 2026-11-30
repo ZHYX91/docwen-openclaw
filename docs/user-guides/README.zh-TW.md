@@ -37,7 +37,7 @@
 
 4. **先檢查連線，不更動檔案。** 請 OpenClaw 執行 `docwen_info`，確認 DocWen 已就緒。接著可以用 `docwen_inspect` 檢查檔案，用 `docwen_resources` 尋找格式或範本，或用 `docwen_validate_markdown` 檢查 Markdown。需要轉換檔案時，再啟用對應工具並選擇輸出資料夾。
 
-轉換工具需要輸入檔案的完整路徑，以及 Gateway 電腦上的輸出資料夾。請選擇新的資料夾：設定 `overwrite=true` 會取代既有輸出資料夾及其全部內容。只有明確指定 `inPlace=true` 時，Markdown 編號工具才會修改原始檔案。無法確認寫入結果時，外掛不會自動重試。常見操作請見[使用範例（簡體中文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.md)，設定說明請見[設定參考（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)。
+轉換工具需要輸入檔案的完整路徑，以及 Gateway 電腦上的輸出資料夾。請選擇新的資料夾：設定 `overwrite=true` 會取代既有輸出資料夾及其全部內容。只有明確指定 `inPlace=true` 時，Markdown 編號工具才會修改原始檔案。無法確認寫入結果時，外掛不會自動重試。常見操作請見[使用範例](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.zh-TW.md)，設定說明請見[設定參考（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)。
 
 在 Linux 上，如果外掛提示輸出檔案系統不受支援，請改用 Linux 原生檔案系統中的資料夾。WSL 掛載的 Windows 磁碟可能出現這種情況。
 

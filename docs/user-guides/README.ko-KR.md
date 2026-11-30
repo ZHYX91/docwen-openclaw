@@ -37,7 +37,7 @@ OpenClaw에서 DocWen으로 문서를 검사하고 파일을 변환하며 PDF와
 
 4. **파일을 변경하지 않고 연결을 확인하세요.** OpenClaw에 `docwen_info`를 실행하도록 요청해 DocWen이 준비되었는지 확인합니다. 그런 다음 `docwen_inspect`로 파일을 검사하거나, `docwen_resources`로 형식이나 템플릿을 찾거나, `docwen_validate_markdown`으로 Markdown을 검사할 수 있습니다. 파일을 변환할 때는 해당 도구를 허용하고 출력 폴더를 선택하세요.
 
-변환 도구에는 Gateway 컴퓨터에 있는 입력 파일의 전체 경로와 출력 폴더가 필요합니다. 새 폴더를 선택하세요. `overwrite=true`는 기존 출력 폴더 전체와 그 안의 모든 내용을 교체합니다. Markdown 제목 번호를 변경할 때 `inPlace=true`를 명시적으로 요청하면 원본 파일을 직접 업데이트할 수도 있습니다. 쓰기 결과를 확실히 알 수 없으면 플러그인은 자동으로 다시 시도하지 않습니다. 자주 사용하는 작업은 [사용 예제(중국어)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.md)를, 설정 항목은 [설정 참고 문서(영어)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)를 확인하세요.
+변환 도구에는 Gateway 컴퓨터에 있는 입력 파일의 전체 경로와 출력 폴더가 필요합니다. 새 폴더를 선택하세요. `overwrite=true`는 기존 출력 폴더 전체와 그 안의 모든 내용을 교체합니다. Markdown 제목 번호를 변경할 때 `inPlace=true`를 명시적으로 요청하면 원본 파일을 직접 업데이트할 수도 있습니다. 쓰기 결과를 확실히 알 수 없으면 플러그인은 자동으로 다시 시도하지 않습니다. 자주 사용하는 작업은 [사용 예제](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.ko-KR.md)를, 설정 항목은 [설정 참고 문서(영어)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)를 확인하세요.
 
 Linux에서 출력 파일시스템을 지원하지 않는다는 메시지가 나오면 Linux 자체 파일시스템에 있는 폴더를 선택하세요. Windows 드라이브를 WSL에 마운트한 경우 이런 문제가 발생할 수 있습니다.
 
