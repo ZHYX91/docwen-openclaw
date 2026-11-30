@@ -74,6 +74,14 @@ describe("release workflow", () => {
       );
       expect(step.run).not.toContain("$record.asset.sha256");
     }
+    const gateway = packaged.filter(runs("python3 scripts/verify-gateway-roundtrip.py"));
+    expect(gateway).toEqual(accepting.filter((step) => step.if === "runner.os == 'Linux'"));
+    expect(gateway[0].run).toMatch(
+      /npm run acceptance:docwen-package\n\s*python3 scripts\/verify-gateway-roundtrip\.py/u,
+    );
+    expect(gateway[0].run).toContain(
+      '"$DOCWEN_PLUGIN_CANDIDATE_DIR" "$DOCWEN_TEST_BINARY" "$DOCWEN_TEST_VERSION"',
+    );
     expect(jobs["verify-release"].needs.toSorted()).toEqual([
       "build-release",
       "packaged-docwen",
