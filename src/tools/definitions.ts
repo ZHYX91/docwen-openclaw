@@ -232,5 +232,3 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
     }),
   ];
 }
-
-export const toolDefinitionsTesting = { typedInputValue };
