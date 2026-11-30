@@ -8,6 +8,8 @@ const workflow = parse(readFileSync(".github/workflows/release.yml", "utf8"));
 const jobs = workflow.jobs;
 const downloads = (job) => job.steps.filter((step) => step.uses?.startsWith("actions/download-artifact@"));
 const commands = (job) => job.steps.filter((step) => step.run);
+const runs = (command) => (step) =>
+  step.run.split("\n").some((line) => line.trim() === command || line.trim().startsWith(command + " "));
 const buildArtifact = "${{ needs.build-release.outputs.artifact_id }}";
 const coreArtifact = "${{ needs.resolve-docwen.outputs.artifact_id }}";
 const publication =
@@ -48,10 +50,8 @@ describe("release workflow", () => {
 
   it("runs source and packaged checks before handing a candidate to publication", () => {
     const buildSteps = commands(jobs["build-release"]);
-    expect(buildSteps.find((step) => step.run.includes("npm run check:source"))?.if).toBe(
-      "inputs.candidate_artifact_id == ''",
-    );
-    expect(buildSteps.find((step) => step.run.includes("scripts/release-candidate.mjs artifact"))?.if).toBe(
+    expect(buildSteps.find(runs("npm run check:source"))?.if).toBe("inputs.candidate_artifact_id == ''");
+    expect(buildSteps.find(runs("node scripts/release-candidate.mjs artifact"))?.if).toBe(
       "inputs.candidate_artifact_id != ''",
     );
     expect(jobs["resolve-docwen"].if).toBe("inputs.mode != 'candidate' && inputs.mode != 'publish'");
@@ -61,8 +61,8 @@ describe("release workflow", () => {
       ),
     ).toBe(true);
     const packaged = commands(jobs["packaged-docwen"]);
-    expect(packaged.some((step) => step.run.includes("scripts/fetch-docwen-release.mjs fetch"))).toBe(true);
-    const accepting = packaged.filter((step) => step.run.includes("npm run acceptance:docwen-package"));
+    expect(packaged.some(runs("node scripts/fetch-docwen-release.mjs fetch"))).toBe(true);
+    const accepting = packaged.filter(runs("npm run acceptance:docwen-package"));
     expect(accepting.map((step) => step.if).sort()).toEqual([
       "runner.os == 'Linux'",
       "runner.os == 'Windows'",
@@ -87,18 +87,18 @@ describe("release workflow", () => {
     expect(publish.if).toContain("github.event_name == 'push' && needs.verify-release.result == 'success'");
     expect(publish.if).toContain("inputs.mode == 'publish' && needs.verify-release.result == 'skipped'");
     const publishing = commands(publish);
-    expect(
-      publishing.find((step) => step.run.includes("scripts/publish-release.mjs inspect publication"))?.id,
-    ).toBe("release_state");
-    expect(
-      publishing.find((step) => step.run.includes("scripts/publish-release.mjs publish publication"))?.if,
-    ).toBe("steps.release_state.outputs.decision != 'noop'");
-    expect(publishing.some((step) => step.run.includes("gh release download"))).toBe(false);
+    expect(publishing.find(runs("node scripts/publish-release.mjs inspect publication"))?.id).toBe(
+      "release_state",
+    );
+    expect(publishing.find(runs("node scripts/publish-release.mjs publish publication"))?.if).toBe(
+      "steps.release_state.outputs.decision != 'noop'",
+    );
+    expect(publishing.some(runs("gh release download"))).toBe(false);
     const after = jobs["post-verify"];
     expect(after.needs).toContain("publish");
-    const readback = commands(after).filter((step) => step.run.includes("gh release download"));
+    const readback = commands(after).filter(runs("gh release download"));
     expect(readback).toHaveLength(1);
-    expect(readback[0].run).toContain("gh attestation verify");
+    expect(runs("gh attestation verify")(readback[0])).toBe(true);
     expect(readback[0].run).toContain("--source-digest");
     for (const job of Object.values(jobs))
       for (const step of commands(job)) expect(step.run).not.toContain("--clobber");
