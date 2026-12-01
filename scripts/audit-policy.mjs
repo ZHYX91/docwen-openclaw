@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 // See docs/dependency-audit.md. This is a reviewed snapshot, not a severity bypass.
-const LOCK_SHA256 = "977576b75f05956b90b06a5d1b75b247ca36bc866001c0f7845304f99ad1ac09";
+const LOCK_SHA256 = "5bfd60257d072e9e7056da78495cf60f54981da51fb31a140457271f93560716";
 const EXPIRES = Date.parse("2026-12-10T00:00:00Z");
 const EXCEPTIONS = {
   glob: {
