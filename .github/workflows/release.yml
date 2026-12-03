@@ -22,9 +22,6 @@ on:
         required: false
         default: ""
         type: string
-  push:
-    tags:
-      - "[0-9]*.[0-9]*.[0-9]*"
 
 permissions:
   contents: read
@@ -34,8 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RELEASE_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'tag' }}
-  RELEASE_VERSION: ${{ github.event_name == 'push' && github.ref_name || '' }}
+  RELEASE_MODE: ${{ inputs.mode }}
   DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
   CANDIDATE_ARTIFACT_ID: ${{ inputs.candidate_artifact_id }}
   CANDIDATE_ARTIFACT_DIGEST: ${{ inputs.candidate_artifact_digest }}
@@ -50,6 +46,9 @@ jobs:
       version: ${{ steps.record.outputs.version || steps.reuse.outputs.version }}
       source_commit: ${{ steps.record.outputs.source_commit || steps.reuse.outputs.source_commit }}
       source_ref: ${{ steps.record.outputs.source_ref || steps.reuse.outputs.source_ref }}
+      source_tree: ${{ steps.record.outputs.source_tree || steps.reuse.outputs.source_tree }}
+      audit_expiry: ${{ steps.audit-retained.outputs.audit_expiry }}
+      audit_run: ${{ steps.audit-retained.outputs.audit_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -67,6 +66,7 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - name: Validate the requested handoff
         shell: bash
         run: |
@@ -81,15 +81,14 @@ jobs:
           else
             test -z "$CANDIDATE_ARTIFACT_DIGEST"
           fi
-      - name: Install exact npm and run the full source gate
+      - name: Audit and install the official npm distribution
+        if: inputs.candidate_artifact_id == ''
+        run: node scripts/release-security.mjs source
+      - name: Install dependencies and run the full source gate
         if: inputs.candidate_artifact_id == ''
         shell: bash
         run: |
           set -euo pipefail
-          package_manager="$(node -p 'require("./package.json").packageManager')"
-          [[ "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          npm install --global "$package_manager"
-          test "$(npm --version)" = "${package_manager#npm@}"
           npm ci
           npm run check:source
       - name: Build and verify one plugin archive
@@ -127,7 +126,16 @@ jobs:
         id: reuse
         env:
           GH_TOKEN: ${{ github.token }}
+          CANDIDATE_PRODUCER_COMMIT: ${{ steps.transport.outputs.producer_commit }}
         run: node scripts/release-candidate.mjs verify "$RUNNER_TEMP/release"
+      - name: Re-audit retained candidate inputs under the current policy
+        if: inputs.candidate_artifact_id != ''
+        id: audit-retained
+        env:
+          SOURCE_COMMIT: ${{ steps.reuse.outputs.source_commit }}
+          SOURCE_TREE: ${{ steps.reuse.outputs.source_tree }}
+        shell: bash
+        run: node scripts/release-security.mjs retained "$SOURCE_COMMIT" "$SOURCE_TREE"
       - name: Upload the selected candidate without rebuilding it
         id: build
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -164,6 +172,7 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - name: Download the selected candidate
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
@@ -210,20 +219,17 @@ jobs:
       - name: Check out exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ needs.build-release.outputs.source_commit }}
           persist-credentials: false
       - name: Set up exact Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version-file: .node-version
-          cache: npm
-      - name: Install exact npm and lockfile
-        shell: bash
-        run: |
-          set -euo pipefail
-          package_manager="$(node -p 'require("./package.json").packageManager')"
-          [[ "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          npm install --global "$package_manager"
-          npm ci
+          package-manager-cache: false
+      - name: Audit and install the official npm distribution
+        run: node scripts/release-security.mjs toolchain
+      - name: Install the candidate lockfile
+        run: npm ci
       - name: Download the selected plugin archive
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
@@ -293,6 +299,7 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - name: Download the exact verified build
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
@@ -329,12 +336,13 @@ jobs:
 
   publish:
     if: >-
-      always() && needs.build-release.result == 'success' &&
-      ((github.event_name == 'push' && needs.verify-release.result == 'success') ||
-       (inputs.mode == 'publish' && needs.verify-release.result == 'skipped'))
-    needs: [build-release, verify-release]
+      inputs.mode == 'publish' && needs.build-release.result == 'success'
+    needs: [build-release]
     env:
       RELEASE_VERSION: ${{ needs.build-release.outputs.version }}
+      AUDITED_SOURCE_TREE: ${{ needs.build-release.outputs.source_tree }}
+      RELEASE_AUDIT_EXPIRY: ${{ needs.build-release.outputs.audit_expiry }}
+      RELEASE_AUDIT_RUN: ${{ needs.build-release.outputs.audit_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -351,10 +359,11 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - name: Download the exact current-run publication artifact
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
-          artifact-ids: ${{ needs.verify-release.outputs.artifact_id || needs.build-release.outputs.artifact_id }}
+          artifact-ids: ${{ needs.build-release.outputs.artifact_id }}
           digest-mismatch: error
           path: publication
       - name: Inspect exact assets and any existing draft
@@ -381,7 +390,7 @@ jobs:
 
   post-verify:
     if: always() && needs.publish.result == 'success'
-    needs: [build-release, verify-release, publish]
+    needs: [build-release, publish]
     env:
       RELEASE_VERSION: ${{ needs.build-release.outputs.version }}
       SOURCE_COMMIT: ${{ needs.build-release.outputs.source_commit }}
@@ -401,10 +410,11 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - name: Download the exact verified publication artifact
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
-          artifact-ids: ${{ needs.verify-release.outputs.artifact_id || needs.build-release.outputs.artifact_id }}
+          artifact-ids: ${{ needs.build-release.outputs.artifact_id }}
           digest-mismatch: error
           path: publication
       - name: Independently verify public bytes, provenance and immutable identity

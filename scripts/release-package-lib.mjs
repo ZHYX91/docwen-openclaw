@@ -16,7 +16,7 @@ import { gunzipSync } from "node:zlib";
 import { URL, fileURLToPath } from "node:url";
 import { verifyOpenClawBuildInput } from "./openclaw-build.mjs";
 
-export const RELEASE_NODE_VERSION = "24.19.0";
+export const RELEASE_NODE_VERSION = "24.23.0";
 export const RELEASE_NPM_VERSION = "11.17.0";
 export const PACKAGE_NAME = "@zhyx91/openclaw-docwen";
 export const PACKAGE_VERSION = JSON.parse(

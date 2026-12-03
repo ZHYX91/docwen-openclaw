@@ -5,6 +5,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { githubApi } from "./release-github.mjs";
 import { assertSourceAccepted, loadCandidate, verifyCandidateProvenance } from "./release-candidate.mjs";
+import { assertFreshReleaseAudit } from "./release-security.mjs";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
@@ -191,22 +192,25 @@ async function main() {
   verifyCandidateProvenance(directory, record, process.env.GITHUB_REPOSITORY);
   const manual =
     process.env.GITHUB_EVENT_NAME === "workflow_dispatch" && process.env.RELEASE_MODE === "publish";
-  if (
-    manual
-      ? process.env.GITHUB_REF !== `refs/heads/${process.env.DEFAULT_BRANCH}`
-      : process.env.GITHUB_REF !== `refs/tags/${version}` || process.env.GITHUB_SHA !== commit
-  ) {
+  if (!manual || process.env.GITHUB_REF !== `refs/heads/${process.env.DEFAULT_BRANCH}`) {
     throw new Error("publication_event_boundary_invalid");
   }
   const sourceAcceptance = await assertSourceAccepted(
     api,
     record.source,
     process.env.DEFAULT_BRANCH,
-    manual && mode === "publish" ? process.env.GITHUB_SHA : undefined,
+    mode === "publish" ? process.env.GITHUB_SHA : undefined,
   );
-  if (mode === "publish") await ensureTag(api, version, commit, manual);
-  else if (!manual || (await api.read(`git/ref/tags/${version}`)) !== null)
-    await verifyTag(api, version, commit);
+  if (mode === "publish") {
+    assertFreshReleaseAudit({
+      sourceTree: record.source.tree,
+      auditedTree: process.env.AUDITED_SOURCE_TREE,
+      expiry: process.env.RELEASE_AUDIT_EXPIRY,
+      run: `${process.env.GITHUB_RUN_ID}:${process.env.GITHUB_RUN_ATTEMPT}`,
+      auditedRun: process.env.RELEASE_AUDIT_RUN,
+    });
+    await ensureTag(api, version, commit, true);
+  } else if ((await api.read(`git/ref/tags/${version}`)) !== null) await verifyTag(api, version, commit);
   const result =
     mode === "publish"
       ? await publishRelease(api, { version, commit, files })
