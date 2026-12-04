@@ -11,6 +11,7 @@ import { PACKAGE_VERSION, RELEASE_TARBALL_FILENAME, verifyTarballBuffer } from "
 
 export const CANDIDATE_FILE = "CANDIDATE.json";
 const SCHEMA = "docwen.openclaw.release_candidate.v1";
+export const RELEASE_WORKFLOW_PATH = ".github/workflows/publish-release.yml";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const canonical = (value) => `${JSON.stringify(value)}\n`;
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
@@ -174,8 +175,8 @@ export function validateArtifactTransport(
     !commitId(run.head_sha) ||
     run.repository?.id !== repositoryId ||
     run.head_repository?.id !== repositoryId ||
-    run.path !== ".github/workflows/release.yml" ||
-    !["push", "workflow_dispatch"].includes(run.event) ||
+    run.path !== RELEASE_WORKFLOW_PATH ||
+    run.event !== "workflow_dispatch" ||
     run.status !== "completed" ||
     (publish && source.kind !== "publication") ||
     jobs?.total_count !== jobs?.jobs?.length ||
@@ -221,20 +222,28 @@ export async function assertSourceAccepted(api, source, defaultBranch, currentCo
   throw new Error("candidate_source_not_accepted");
 }
 
-function checked(command, args) {
-  const result = spawnSync(command, args, { encoding: "utf8", shell: false, windowsHide: true });
+function checked(command, args, cwd) {
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", shell: false, windowsHide: true });
   if (result.status !== 0)
     throw new Error(`candidate_command_failed:${command}:${result.stderr?.slice(-2000)}`);
   return result.stdout.trim();
 }
 
-export function assertAcceptanceTree(tree, commit) {
+export function assertAcceptanceTree(tree, commit, cwd) {
   if (!commitId(commit)) throw new Error("candidate_acceptance_commit_invalid");
   const object = `${commit}^{commit}`;
-  if (spawnSync("git", ["cat-file", "-e", object], { windowsHide: true }).status !== 0)
-    checked("git", ["fetch", "--no-tags", "origin", commit]);
-  if (checked("git", ["rev-parse", `${commit}^{tree}`]) !== tree)
+  if (spawnSync("git", ["cat-file", "-e", object], { cwd, windowsHide: true }).status !== 0)
+    checked("git", ["fetch", "--no-tags", "origin", commit], cwd);
+  if (checked("git", ["rev-parse", `${commit}^{tree}`], cwd) !== tree)
     throw new Error("candidate_acceptance_tree_mismatch");
+}
+
+export function assertPublicationWorkflowTree(source, publisherCommit, cwd) {
+  if (!commitId(publisherCommit)) throw new Error("publication_workflow_commit_invalid");
+  assertAcceptanceTree(source.tree, source.commit, cwd);
+  const sourceWorkflows = checked("git", ["rev-parse", `${source.commit}:.github/workflows`], cwd);
+  const publisherWorkflows = checked("git", ["rev-parse", `${publisherCommit}:.github/workflows`], cwd);
+  if (sourceWorkflows !== publisherWorkflows) throw new Error("publication_workflow_tree_mismatch");
 }
 
 export function verifyCandidateProvenance(directory, record, repository) {
@@ -248,7 +257,7 @@ export function verifyCandidateProvenance(directory, record, repository) {
       "--repo",
       repository,
       "--signer-workflow",
-      `${repository}/.github/workflows/release.yml`,
+      `${repository}/${RELEASE_WORKFLOW_PATH}`,
       "--source-ref",
       record.source.ref,
       "--source-digest",

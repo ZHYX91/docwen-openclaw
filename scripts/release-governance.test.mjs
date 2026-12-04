@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
+import { RELEASE_WORKFLOW_PATH } from "./release-candidate.mjs";
 import { RELEASE_TARBALL_FILENAME } from "./release-package-lib.mjs";
 
-const workflow = parse(readFileSync(".github/workflows/release.yml", "utf8"));
+const workflow = parse(readFileSync(RELEASE_WORKFLOW_PATH, "utf8"));
 const jobs = workflow.jobs;
 const downloads = (job) => job.steps.filter((step) => step.uses?.startsWith("actions/download-artifact@"));
 const commands = (job) => job.steps.filter((step) => step.run);
@@ -101,6 +102,9 @@ describe("release workflow", () => {
     const publish = jobs.publish;
     expect(publish.needs).toEqual(["build-release"]);
     expect(publish.if).toContain("inputs.mode == 'publish' && needs.build-release.result == 'success'");
+    expect(publish.if).toContain(
+      "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+    );
     expect(publish.env.AUDITED_SOURCE_TREE).toBe("${{ needs.build-release.outputs.source_tree }}");
     expect(publish.env.RELEASE_AUDIT_EXPIRY).toBe("${{ needs.build-release.outputs.audit_expiry }}");
     expect(publish.env.RELEASE_AUDIT_RUN).toBe("${{ needs.build-release.outputs.audit_run }}");
@@ -117,9 +121,35 @@ describe("release workflow", () => {
     const readback = commands(after).filter(runs("gh release download"));
     expect(readback).toHaveLength(1);
     expect(runs("gh attestation verify")(readback[0])).toBe(true);
+    expect(readback[0].run).toContain(`--signer-workflow "$GITHUB_REPOSITORY/${RELEASE_WORKFLOW_PATH}"`);
     expect(readback[0].run).toContain("--source-digest");
     for (const job of Object.values(jobs))
       for (const step of commands(job)) expect(step.run).not.toContain("--clobber");
+  });
+
+  it("requests a repo-only release tag credential after publisher preflight", () => {
+    const { publish } = jobs;
+    expect(publish.environment).toBe("docwen-openclaw-release");
+    const inspect = publish.steps.findIndex((step) => step.id === "release_state");
+    const mint = publish.steps.findIndex((step) => step.uses?.startsWith("actions/create-github-app-token@"));
+    const write = publish.steps.findIndex(
+      (step) => step.run && runs("node scripts/publish-release.mjs publish publication")(step),
+    );
+    expect(inspect).toBeGreaterThanOrEqual(0);
+    expect(mint).toBeGreaterThan(inspect);
+    expect(write).toBeGreaterThan(mint);
+    expect(publish.steps[mint].with).toEqual({
+      "client-id": "${{ vars.DOCWEN_RELEASE_APP_CLIENT_ID }}",
+      "private-key": "${{ secrets.DOCWEN_RELEASE_APP_PRIVATE_KEY }}",
+      owner: "${{ github.repository_owner }}",
+      repositories: "${{ github.event.repository.name }}",
+      "permission-contents": "write",
+    });
+    expect(publish.steps[write].env).toEqual({
+      GH_TOKEN: "${{ github.token }}",
+      DOCWEN_RELEASE_TAG_TOKEN: "${{ steps.release_tag_token.outputs.token }}",
+    });
+    expect(Object.values(jobs).filter((job) => job.environment === publish.environment)).toEqual([publish]);
   });
 
   it("uses an audited distribution before npm install and disables host npm cache discovery", () => {

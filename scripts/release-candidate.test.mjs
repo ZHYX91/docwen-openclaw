@@ -1,13 +1,16 @@
 import { Buffer } from "node:buffer";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CANDIDATE_FILE,
+  RELEASE_WORKFLOW_PATH,
   artifactAttempt,
   assembleCandidate,
+  assertPublicationWorkflowTree,
   assertSourceAccepted,
   loadCandidate,
   recordCandidate,
@@ -119,7 +122,7 @@ function transport(kind = "publication") {
     repository: { id: 17 },
     head_repository: { id: 17 },
     head_sha: SOURCE.commit,
-    path: ".github/workflows/release.yml",
+    path: RELEASE_WORKFLOW_PATH,
     event: "workflow_dispatch",
     status: "completed",
     conclusion: "success",
@@ -151,6 +154,16 @@ describe("retained artifact transport", () => {
     });
     run.conclusion = "failure";
     expect(validateArtifactTransport(artifact, run, options).attempt).toBe(2);
+  });
+
+  it("rejects a legacy release workflow producer or a tag-push run", () => {
+    const { artifact, run, options } = transport();
+    expect(() =>
+      validateArtifactTransport(artifact, { ...run, path: ".github/workflows/release.yml" }, options),
+    ).toThrow("candidate_artifact_transport_rejected");
+    expect(() => validateArtifactTransport(artifact, { ...run, event: "push" }, options)).toThrow(
+      "candidate_artifact_transport_rejected",
+    );
   });
 
   it.each([
@@ -215,6 +228,39 @@ describe("retained artifact transport", () => {
     artifact.name = "openclaw-docwen-publication-72-2";
     expect(() => artifactAttempt(artifact)).toThrow("candidate_artifact_name_invalid");
   });
+});
+
+it("only permits a release tag whose full workflow tree matches the publisher", () => {
+  const directory = root();
+  const git = (...args) => execFileSync("git", args, { cwd: directory, encoding: "utf8" }).trim();
+  const commit = () => {
+    git("add", "--all");
+    git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-m",
+      "fixture",
+    );
+    return { commit: git("rev-parse", "HEAD"), tree: git("rev-parse", "HEAD^{tree}") };
+  };
+  git("init", "--quiet");
+  mkdirSync(join(directory, ".github/workflows"), { recursive: true });
+  writeFileSync(join(directory, RELEASE_WORKFLOW_PATH), "on: workflow_dispatch\n");
+  const candidate = commit();
+  writeFileSync(join(directory, "README.md"), "Documentation changes do not change the workflow tree.\n");
+  const publisher = commit();
+  expect(() => assertPublicationWorkflowTree(candidate, publisher.commit, directory)).not.toThrow();
+
+  writeFileSync(join(directory, ".github/workflows/release.yml"), "on: push\n");
+  const legacyTarget = commit();
+  expect(() => assertPublicationWorkflowTree(legacyTarget, publisher.commit, directory)).toThrow(
+    "publication_workflow_tree_mismatch",
+  );
 });
 
 describe("default branch acceptance of the actual candidate source", () => {

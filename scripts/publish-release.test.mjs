@@ -193,18 +193,20 @@ describe("tag creation for an accepted candidate", () => {
     let tag = null;
     const api = {
       read: vi.fn(async () => tag),
-      write: vi.fn(async (_method, _endpoint, body) => {
-        tag = { object: { type: "commit", sha: body.sha } };
-        throw new Error("response lost after tag creation");
-      }),
+      write: vi.fn(),
     };
-    await ensureTag(api, version, commit, true);
-    expect(api.write).toHaveBeenCalledExactlyOnceWith("POST", "git/refs", {
+    const createTag = vi.fn(async (body) => {
+      tag = { object: { type: "commit", sha: body.sha } };
+      throw new Error("response lost after tag creation");
+    });
+    await ensureTag(api, version, commit, createTag);
+    expect(createTag).toHaveBeenCalledExactlyOnceWith({
       ref: `refs/tags/${version}`,
       sha: commit,
     });
-    await ensureTag(api, version, commit, true);
-    expect(api.write).toHaveBeenCalledTimes(1);
+    await ensureTag(api, version, commit, createTag);
+    expect(createTag).toHaveBeenCalledTimes(1);
+    expect(api.write).not.toHaveBeenCalled();
   });
 
   it("never retargets an existing tag or creates one without manual publication context", async () => {
@@ -212,21 +214,21 @@ describe("tag creation for an accepted candidate", () => {
       read: vi.fn(async () => ({ object: { type: "commit", sha: "b".repeat(40) } })),
       write: vi.fn(),
     };
-    await expect(ensureTag(api, version, commit, true)).rejects.toThrow("publication_tag_mismatch");
+    const createTag = vi.fn();
+    await expect(ensureTag(api, version, commit, createTag)).rejects.toThrow("publication_tag_mismatch");
     api.read.mockResolvedValue(null);
     await expect(ensureTag(api, version, commit)).rejects.toThrow("publication_tag_mismatch");
     expect(api.write).not.toHaveBeenCalled();
+    expect(createTag).not.toHaveBeenCalled();
   });
 
   it("preserves an unconfirmed creation error without attempting a second write", async () => {
-    const api = {
-      read: vi.fn(async () => null),
-      write: vi.fn(async () => {
-        throw new Error("offline");
-      }),
-    };
-    await expect(ensureTag(api, version, commit, true)).rejects.toThrow("offline");
-    expect(api.write).toHaveBeenCalledTimes(1);
+    const api = { read: vi.fn(async () => null) };
+    const createTag = vi.fn(async () => {
+      throw new Error("offline");
+    });
+    await expect(ensureTag(api, version, commit, createTag)).rejects.toThrow("offline");
+    expect(createTag).toHaveBeenCalledTimes(1);
   });
 });
 

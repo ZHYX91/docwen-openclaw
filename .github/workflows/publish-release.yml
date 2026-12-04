@@ -1,4 +1,4 @@
-name: Release
+name: Publish Release
 
 on:
   workflow_dispatch:
@@ -336,8 +336,10 @@ jobs:
 
   publish:
     if: >-
-      inputs.mode == 'publish' && needs.build-release.result == 'success'
+      inputs.mode == 'publish' && needs.build-release.result == 'success' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     needs: [build-release]
+    environment: docwen-openclaw-release
     env:
       RELEASE_VERSION: ${{ needs.build-release.outputs.version }}
       AUDITED_SOURCE_TREE: ${{ needs.build-release.outputs.source_tree }}
@@ -382,10 +384,21 @@ jobs:
           subject-path: |
             publication/DOCWEN-CORE.json
             publication/SHA256SUMS
+      - name: Authorize protected release tag creation
+        if: steps.release_state.outputs.decision != 'noop'
+        id: release_tag_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DOCWEN_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DOCWEN_RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
       - name: Resume the draft and publish immutable assets
         if: steps.release_state.outputs.decision != 'noop'
         env:
           GH_TOKEN: ${{ github.token }}
+          DOCWEN_RELEASE_TAG_TOKEN: ${{ steps.release_tag_token.outputs.token }}
         run: node scripts/publish-release.mjs publish publication
 
   post-verify:
@@ -433,7 +446,7 @@ jobs:
           for asset in publication/*; do
             name="$(basename "$asset")"
             cmp "$asset" "$RUNNER_TEMP/readback/$name"
-            args=(--repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --deny-self-hosted-runners)
+            args=(--repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/publish-release.yml" --deny-self-hosted-runners)
             if [[ "$name" == CANDIDATE.json || "$name" == "openclaw-docwen-$RELEASE_VERSION.tgz" ]]; then
               args+=(--source-ref "$SOURCE_REF" --source-digest "$SOURCE_COMMIT")
             fi

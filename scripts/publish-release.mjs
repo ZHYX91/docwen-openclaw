@@ -4,7 +4,12 @@ import process from "node:process";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { githubApi } from "./release-github.mjs";
-import { assertSourceAccepted, loadCandidate, verifyCandidateProvenance } from "./release-candidate.mjs";
+import {
+  assertPublicationWorkflowTree,
+  assertSourceAccepted,
+  loadCandidate,
+  verifyCandidateProvenance,
+} from "./release-candidate.mjs";
 import { assertFreshReleaseAudit } from "./release-security.mjs";
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -92,13 +97,13 @@ export async function verifyTag(api, version, commit) {
   if (object?.type !== "commit" || object.sha !== commit) throw new Error("publication_tag_mismatch");
 }
 
-export async function ensureTag(api, version, commit, allowCreate = false) {
+export async function ensureTag(api, version, commit, createTag) {
   if (!stableVersion.test(version) || !/^[0-9a-f]{40}$/u.test(commit))
     throw new Error("publication_source_invalid");
-  if (allowCreate && (await api.read(`git/ref/tags/${version}`)) === null) {
+  if (createTag && (await api.read(`git/ref/tags/${version}`)) === null) {
     let failure;
     try {
-      await api.write("POST", "git/refs", { ref: `refs/tags/${version}`, sha: commit });
+      await createTag({ ref: `refs/tags/${version}`, sha: commit });
     } catch (error) {
       failure = error;
     }
@@ -195,13 +200,14 @@ async function main() {
   if (!manual || process.env.GITHUB_REF !== `refs/heads/${process.env.DEFAULT_BRANCH}`) {
     throw new Error("publication_event_boundary_invalid");
   }
+  const preflight = mode === "publish" || process.env.GITHUB_JOB === "publish";
   const sourceAcceptance = await assertSourceAccepted(
     api,
     record.source,
     process.env.DEFAULT_BRANCH,
-    mode === "publish" ? process.env.GITHUB_SHA : undefined,
+    preflight ? process.env.GITHUB_SHA : undefined,
   );
-  if (mode === "publish") {
+  if (preflight) {
     assertFreshReleaseAudit({
       sourceTree: record.source.tree,
       auditedTree: process.env.AUDITED_SOURCE_TREE,
@@ -209,7 +215,13 @@ async function main() {
       run: `${process.env.GITHUB_RUN_ID}:${process.env.GITHUB_RUN_ATTEMPT}`,
       auditedRun: process.env.RELEASE_AUDIT_RUN,
     });
-    await ensureTag(api, version, commit, true);
+    assertPublicationWorkflowTree(record.source, process.env.GITHUB_SHA);
+  }
+  if (mode === "publish") {
+    const tagToken = process.env.DOCWEN_RELEASE_TAG_TOKEN;
+    await ensureTag(api, version, commit, (body) =>
+      githubApi(process.env.GITHUB_REPOSITORY, tagToken).write("POST", "git/refs", body),
+    );
   } else if ((await api.read(`git/ref/tags/${version}`)) !== null) await verifyTag(api, version, commit);
   const result =
     mode === "publish"
