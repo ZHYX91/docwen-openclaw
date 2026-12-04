@@ -127,29 +127,16 @@ describe("release workflow", () => {
       for (const step of commands(job)) expect(step.run).not.toContain("--clobber");
   });
 
-  it("requests a repo-only release tag credential after publisher preflight", () => {
+  it("uses the publish job token after checking the candidate", () => {
     const { publish } = jobs;
-    expect(publish.environment).toBe("docwen-openclaw-release");
     const inspect = publish.steps.findIndex((step) => step.id === "release_state");
-    const mint = publish.steps.findIndex((step) => step.uses?.startsWith("actions/create-github-app-token@"));
     const write = publish.steps.findIndex(
       (step) => step.run && runs("node scripts/publish-release.mjs publish publication")(step),
     );
     expect(inspect).toBeGreaterThanOrEqual(0);
-    expect(mint).toBeGreaterThan(inspect);
-    expect(write).toBeGreaterThan(mint);
-    expect(publish.steps[mint].with).toEqual({
-      "client-id": "${{ vars.DOCWEN_RELEASE_APP_CLIENT_ID }}",
-      "private-key": "${{ secrets.DOCWEN_RELEASE_APP_PRIVATE_KEY }}",
-      owner: "${{ github.repository_owner }}",
-      repositories: "${{ github.event.repository.name }}",
-      "permission-contents": "write",
-    });
-    expect(publish.steps[write].env).toEqual({
-      GH_TOKEN: "${{ github.token }}",
-      DOCWEN_RELEASE_TAG_TOKEN: "${{ steps.release_tag_token.outputs.token }}",
-    });
-    expect(Object.values(jobs).filter((job) => job.environment === publish.environment)).toEqual([publish]);
+    expect(write).toBeGreaterThan(inspect);
+    expect(publish.steps[write].env).toEqual({ GH_TOKEN: "${{ github.token }}" });
+    expect(Object.values(jobs).filter((job) => job.permissions?.contents === "write")).toEqual([publish]);
   });
 
   it("uses an audited distribution before npm install and disables host npm cache discovery", () => {

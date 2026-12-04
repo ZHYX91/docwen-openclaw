@@ -1,7 +1,6 @@
 import { Buffer } from "node:buffer";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +9,6 @@ import {
   RELEASE_WORKFLOW_PATH,
   artifactAttempt,
   assembleCandidate,
-  assertPublicationWorkflowTree,
   assertSourceAccepted,
   loadCandidate,
   recordCandidate,
@@ -228,39 +226,6 @@ describe("retained artifact transport", () => {
     artifact.name = "openclaw-docwen-publication-72-2";
     expect(() => artifactAttempt(artifact)).toThrow("candidate_artifact_name_invalid");
   });
-});
-
-it("only permits a release tag whose full workflow tree matches the publisher", () => {
-  const directory = root();
-  const git = (...args) => execFileSync("git", args, { cwd: directory, encoding: "utf8" }).trim();
-  const commit = () => {
-    git("add", "--all");
-    git(
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "-m",
-      "fixture",
-    );
-    return { commit: git("rev-parse", "HEAD"), tree: git("rev-parse", "HEAD^{tree}") };
-  };
-  git("init", "--quiet");
-  mkdirSync(join(directory, ".github/workflows"), { recursive: true });
-  writeFileSync(join(directory, RELEASE_WORKFLOW_PATH), "on: workflow_dispatch\n");
-  const candidate = commit();
-  writeFileSync(join(directory, "README.md"), "Documentation changes do not change the workflow tree.\n");
-  const publisher = commit();
-  expect(() => assertPublicationWorkflowTree(candidate, publisher.commit, directory)).not.toThrow();
-
-  writeFileSync(join(directory, ".github/workflows/release.yml"), "on: push\n");
-  const legacyTarget = commit();
-  expect(() => assertPublicationWorkflowTree(legacyTarget, publisher.commit, directory)).toThrow(
-    "publication_workflow_tree_mismatch",
-  );
 });
 
 describe("default branch acceptance of the actual candidate source", () => {
