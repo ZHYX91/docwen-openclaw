@@ -15,6 +15,7 @@ Use the registered `docwen_*` tools. Never construct a shell command for DocWen.
 3. Use `docwen_resources` when a format, template, optimization, or numbering scheme must be selected.
 4. When a template is required, call `docwen_resources` with `kind="templates"` and pass the returned canonical resource `id` to `docwen_convert.template`. Never pass a file path or display name.
 5. `docwen_validate_markdown` is read-only: it returns the structured report and removes its request-owned staging area.
+6. For an existing DOCX, use the optional `docwen_validate_docx` tool only when `validate.docx` is advertised. Choose a separate `outputDir`; the result is a copy with comments. For Markdown-to-DOCX export, use `docwen_convert.proofread` only when the selected capability advertises it. Its `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule`, and `enableSensitiveWord` booleans control proofreading of the generated Word document. Omit a rule to use the installed defaults; do not run a separate Markdown check unless requested.
 
 Run DocWen tools sequentially, including read-only checks; do not batch them in `Promise.all`. Windows Store installations can reject overlapping process starts under separate ownership jobs. Keep the existing process cleanup protection and complete each check before starting the next DocWen tool.
 
@@ -25,6 +26,7 @@ In Code Mode, keep the full `docwen_info` result available for capability checks
 The following tools are optional because they persist or replace files:
 
 - `docwen_convert`
+- `docwen_validate_docx`
 - `docwen_number_markdown`
 - `docwen_merge_pdfs`
 - `docwen_split_pdf`

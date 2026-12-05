@@ -58,11 +58,14 @@ Pfade müssen auf Dateien auf dem **Gateway-Computer** verweisen, nicht auf eine
 | `docwen_resources`            | Formate, Vorlagen und Nummerierungsschemata durchsuchen            | Nur lesen          |
 | `docwen_validate_markdown`    | Markdown prüfen und Probleme melden                                | Nur lesen          |
 | `docwen_convert`              | Dateien in das gewählte Format konvertieren                        | Gesondert erlauben |
+| `docwen_validate_docx`        | Vorhandene DOCX prüfen und eine Kopie mit Kommentaren speichern    | Gesondert erlauben |
 | `docwen_number_markdown`      | Nummern zu Markdown-Überschriften hinzufügen oder daraus entfernen | Gesondert erlauben |
 | `docwen_merge_pdfs`           | PDFs in der angegebenen Reihenfolge zusammenführen                 | Gesondert erlauben |
 | `docwen_split_pdf`            | Ausgewählte PDF-Seiten extrahieren                                 | Gesondert erlauben |
 | `docwen_merge_tables`         | Tabellen zusammenführen                                            | Gesondert erlauben |
 | `docwen_merge_images_to_tiff` | Bilder zu einer TIFF-Datei zusammenführen                          | Gesondert erlauben |
+
+Für Korrekturhinweise in einer vorhandenen Word-Datei erlauben Sie `docwen_validate_docx` und wählen einen separaten `outputDir`. Das Original bleibt erhalten; `output.preferred_artifact` verweist auf die kommentierte Kopie. Bei Markdown → DOCX nimmt das optionale Objekt `docwen_convert.proofread` die Werte `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule` und `enableSensitiveWord` an. Ausgelassene Regeln verwenden die installierten Standardwerte. Geprüft wird nur das erzeugte Word-Dokument. Rufen Sie zuerst `docwen_info` auf: Fehlt `validate.docx` oder die Option `proofread` der gewählten Konvertierung, aktualisieren Sie DocWen vor der Verwendung. Diese Optionen gelten nicht für Tabellenexporte.
 
 Welche Konvertierungen verfügbar sind, hängt von Ihrer DocWen-Installation ab. Das Plugin prüft vor jeder Aufgabe die von DocWen gemeldeten Funktionen. Eingabefelder und Schutzmaßnahmen beim Schreiben sind in den [technischen Details (Englisch)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md) beschrieben.
 

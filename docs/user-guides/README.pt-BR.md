@@ -51,18 +51,21 @@ Os caminhos devem apontar para arquivos **no computador do Gateway**, e não em 
 
 ## Ferramentas
 
-| Ferramenta                    | O que faz                                                  | Permissão              |
-| ----------------------------- | ---------------------------------------------------------- | ---------------------- |
-| `docwen_info`                 | Verificar a instalação do DocWen e os recursos disponíveis | Somente leitura        |
-| `docwen_inspect`              | Identificar o formato de um arquivo e as ações disponíveis | Somente leitura        |
-| `docwen_resources`            | Consultar formatos, modelos e esquemas de numeração        | Somente leitura        |
-| `docwen_validate_markdown`    | Verificar Markdown e relatar problemas                     | Somente leitura        |
-| `docwen_convert`              | Converter arquivos para o formato escolhido                | Permitir separadamente |
-| `docwen_number_markdown`      | Adicionar ou remover a numeração dos títulos Markdown      | Permitir separadamente |
-| `docwen_merge_pdfs`           | Unir PDFs na ordem informada                               | Permitir separadamente |
-| `docwen_split_pdf`            | Extrair páginas selecionadas de um PDF                     | Permitir separadamente |
-| `docwen_merge_tables`         | Combinar planilhas                                         | Permitir separadamente |
-| `docwen_merge_images_to_tiff` | Combinar imagens em um TIFF                                | Permitir separadamente |
+| Ferramenta                    | O que faz                                                      | Permissão              |
+| ----------------------------- | -------------------------------------------------------------- | ---------------------- |
+| `docwen_info`                 | Verificar a instalação do DocWen e os recursos disponíveis     | Somente leitura        |
+| `docwen_inspect`              | Identificar o formato de um arquivo e as ações disponíveis     | Somente leitura        |
+| `docwen_resources`            | Consultar formatos, modelos e esquemas de numeração            | Somente leitura        |
+| `docwen_validate_markdown`    | Verificar Markdown e relatar problemas                         | Somente leitura        |
+| `docwen_convert`              | Converter arquivos para o formato escolhido                    | Permitir separadamente |
+| `docwen_validate_docx`        | Verificar um DOCX existente e salvar uma cópia com comentários | Permitir separadamente |
+| `docwen_number_markdown`      | Adicionar ou remover a numeração dos títulos Markdown          | Permitir separadamente |
+| `docwen_merge_pdfs`           | Unir PDFs na ordem informada                                   | Permitir separadamente |
+| `docwen_split_pdf`            | Extrair páginas selecionadas de um PDF                         | Permitir separadamente |
+| `docwen_merge_tables`         | Combinar planilhas                                             | Permitir separadamente |
+| `docwen_merge_images_to_tiff` | Combinar imagens em um TIFF                                    | Permitir separadamente |
+
+Para anotar um arquivo Word existente, permita `docwen_validate_docx` e escolha um `outputDir` separado. O original é preservado; `output.preferred_artifact` aponta para a cópia comentada. Para Markdown → DOCX, o objeto opcional `docwen_convert.proofread` aceita `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule` e `enableSensitiveWord`. As regras omitidas usam os padrões do DocWen instalado. Apenas o documento Word gerado é verificado. Execute primeiro `docwen_info`: se `validate.docx` ou a opção `proofread` da conversão escolhida não estiver disponível, atualize o DocWen antes de usá-la. Essas opções não se aplicam à exportação de planilhas.
 
 As conversões disponíveis dependem da sua instalação do DocWen. O plugin verifica os recursos que o DocWen informa estar disponíveis antes de iniciar uma tarefa. Para conhecer os campos de entrada e as proteções de escrita, consulte os [detalhes técnicos (em inglês)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md).
 

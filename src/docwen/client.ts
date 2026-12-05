@@ -198,6 +198,16 @@ async function executeTool(
       return validateMarkdown(binaryPath, params, config, signal);
     case "docwen_convert":
       return convert(binaryPath, params, config, signal);
+    case "docwen_validate_docx":
+      return persistentTask(
+        binaryPath,
+        "validate.docx",
+        [sourceInput(requiredString(params, "file"))],
+        proofreadingOptions(params),
+        params,
+        config,
+        signal,
+      );
     case "docwen_number_markdown":
       return numberMarkdown(binaryPath, params, config, signal);
     case "docwen_merge_pdfs":
@@ -360,18 +370,30 @@ const PROOFREAD_REPORT_SCHEMA = createRequire(import.meta.url)(
   "../../contracts/docwen/schemas/docwen.proofread_report.v2.schema.json",
 ) as XSchema;
 
+const PROOFREADING_OPTIONS = {
+  enableSymbolPairing: "enable_symbol_pairing",
+  enableSymbolCorrection: "enable_symbol_correction",
+  enableTyposRule: "enable_typos_rule",
+  enableSensitiveWord: "enable_sensitive_word",
+} as const;
+
+function proofreadingOptions(params: Params): JsonObject {
+  const options: JsonObject = {};
+  for (const [parameter, option] of Object.entries(PROOFREADING_OPTIONS)) {
+    const value = optionalBoolean(params, parameter);
+    if (value !== undefined) options[option] = value;
+  }
+  return options;
+}
+
 async function validateMarkdown(
   binaryPath: string,
   params: Params,
   config: DocWenPluginConfig,
   signal?: AbortSignal,
 ): Promise<JsonObject> {
-  const options: JsonObject = {};
+  const options = proofreadingOptions(params);
   const optionMap = {
-    enableSymbolPairing: "enable_symbol_pairing",
-    enableSymbolCorrection: "enable_symbol_correction",
-    enableTyposRule: "enable_typos_rule",
-    enableSensitiveWord: "enable_sensitive_word",
     skipCodeBlocks: "skip_code_blocks",
     skipQuoteBlocks: "skip_quote_blocks",
   } as const;
@@ -563,6 +585,22 @@ function buildConversionOptions(capability: MachineCapability, params: Params): 
   const numberingScheme = optionalString(params, "numberingScheme");
   if (numberingScheme) {
     setSupportedOption(capability, options, ["numbering_scheme"], numberingScheme, "numberingScheme");
+  }
+  if (params.proofread !== undefined) {
+    if (
+      !isJsonObject(params.proofread) ||
+      Object.keys(params.proofread).some((key) => !Object.hasOwn(PROOFREADING_OPTIONS, key))
+    ) {
+      throw new DocWenMachineError(
+        "docwen_invalid_parameter",
+        "proofread must contain only supported proofreading rules.",
+      );
+    }
+    const proofread = proofreadingOptions(params.proofread);
+    const schema = capabilityOptionSchema(capability, "proofread");
+    if (!schema || !Check(schema as XSchema, proofread))
+      throw unsupportedCapabilityOption(capability, "proofread");
+    options.proofread = proofread;
   }
   return options;
 }

@@ -58,11 +58,14 @@ Paths must refer to files on the **Gateway computer**, not another device connec
 | `docwen_resources`            | Browse formats, templates, and numbering schemes     | Read-only        |
 | `docwen_validate_markdown`    | Check Markdown and report problems                   | Read-only        |
 | `docwen_convert`              | Convert files into the chosen format                 | Allow separately |
+| `docwen_validate_docx`        | Check an existing DOCX and save a copy with comments | Allow separately |
 | `docwen_number_markdown`      | Add or remove Markdown heading numbers               | Allow separately |
 | `docwen_merge_pdfs`           | Combine PDFs in the given order                      | Allow separately |
 | `docwen_split_pdf`            | Extract selected PDF pages                           | Allow separately |
 | `docwen_merge_tables`         | Combine spreadsheets                                 | Allow separately |
 | `docwen_merge_images_to_tiff` | Combine images into a TIFF                           | Allow separately |
+
+To add comments to an existing Word file, allow `docwen_validate_docx` and choose a separate `outputDir`. It preserves the source and returns the annotated copy in `output.preferred_artifact`. For Markdown → DOCX, the optional `docwen_convert.proofread` object accepts `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule`, and `enableSensitiveWord`; omitted rules use the installed defaults. Only the generated Word document is checked. Run `docwen_info` first: if `validate.docx` or the selected conversion’s `proofread` option is unavailable, update DocWen before using it. These options do not apply to spreadsheet exports.
 
 Available conversions depend on your DocWen installation. The plugin checks the advertised features before starting a task. For input fields and write safeguards, see [the technical details](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md).
 

@@ -77,7 +77,7 @@ def observe_round_trip(url, token, work, core_version):
 
     marker = "Gateway release candidate document round trip"
     source = work / "source.md"
-    source.write_text("# Round trip\n\n" + marker + "\n", encoding="utf-8")
+    source.write_text("# Round trip\n\n" + marker + "\n\nA １ B\n", encoding="utf-8")
     original = source.read_bytes()
     docx = convert(url, token, source, work / "word", "docx")
     with zipfile.ZipFile(docx) as package:
@@ -87,10 +87,58 @@ def observe_round_trip(url, token, work, core_version):
     assert marker in markdown.read_text(encoding="utf-8-sig")
     assert source.read_bytes() == original
     outputs = {}
-    for name, file in (("docx", docx), ("markdown", markdown)):
+    files = [("docx", docx), ("markdown", markdown)]
+    capabilities = {item["capability_id"]: item for item in info["capabilities"]}
+    rules = {
+        "enableSymbolPairing": False, "enableSymbolCorrection": True,
+        "enableTyposRule": False, "enableSensitiveWord": False,
+    }
+    original_docx = docx.read_bytes()
+    if capabilities.get("validate.docx", {}).get("availability") == "available":
+        destination = work / "checked-word"
+        result = invoke(url, token, "docwen_validate_docx", {
+            "file": str(docx), "outputDir": str(destination), **rules,
+        })
+        checked = Path(result["output"]["preferred_artifact"]).resolve(strict=True)
+        assert checked.is_relative_to(destination)
+        assert_proofread_copy(checked)
+        assert docx.read_bytes() == original_docx
+        files.append(("checkedDocx", checked))
+    source_word = capabilities.get("convert.markdown_source.to_docx", {})
+    if "proofread" in source_word.get("options_schema", {}).get("properties", {}):
+        destination = work / "checked-export"
+        result = invoke(url, token, "docwen_convert", {
+            "inputs": [{"file": str(source), "kind": "document", "role": "source", "logicalPath": source.name}],
+            "to": "docx", "outputDir": str(destination), "proofread": rules,
+        })
+        checked_export = Path(result["output"]["preferred_artifact"]).resolve(strict=True)
+        assert checked_export.is_relative_to(destination)
+        assert_proofread_copy(checked_export)
+        assert source.read_bytes() == original
+        files.append(("checkedExport", checked_export))
+    for name, file in files:
         data = file.read_bytes()
         outputs[name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
     return outputs
+
+
+def assert_proofread_copy(file):
+    namespace = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    with zipfile.ZipFile(file) as package:
+        comments = ElementTree.fromstring(package.read("word/comments.xml"))
+        [comment] = list(comments)
+        assert "１" in "".join(comment.itertext())
+        document = ElementTree.fromstring(package.read("word/document.xml"))
+    selected = []
+    active = False
+    for element in document.iter():
+        if element.tag == namespace + "commentRangeStart":
+            active = True
+        elif element.tag == namespace + "commentRangeEnd":
+            active = False
+        elif active and element.tag == namespace + "t":
+            selected.append(element.text or "")
+    assert "".join(selected) == "１"
 
 
 def verify(candidate, core, core_version):

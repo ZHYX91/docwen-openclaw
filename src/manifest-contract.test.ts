@@ -14,7 +14,7 @@ const readmePath = fileURLToPath(new URL("../README.md", import.meta.url));
 const skillPath = fileURLToPath(new URL("../skills/docwen/SKILL.md", import.meta.url));
 
 describe("package and manifest contracts", () => {
-  it("publishes exactly the frozen ten tools", () => {
+  it("publishes exactly the registered tools and their write permissions", () => {
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
       version: string;
       contracts: { tools: string[] };
