@@ -58,11 +58,14 @@ Les chemins doivent désigner des fichiers sur **l’ordinateur du Gateway**, et
 | `docwen_resources`            | Parcourir les formats, modèles et schémas de numérotation      | Lecture seule          |
 | `docwen_validate_markdown`    | Vérifier le Markdown et signaler les problèmes                 | Lecture seule          |
 | `docwen_convert`              | Convertir des fichiers dans le format choisi                   | À autoriser séparément |
+| `docwen_validate_docx`        | Vérifier un DOCX existant et enregistrer une copie commentée   | À autoriser séparément |
 | `docwen_number_markdown`      | Ajouter ou retirer la numérotation des titres Markdown         | À autoriser séparément |
 | `docwen_merge_pdfs`           | Regrouper des PDF dans l’ordre indiqué                         | À autoriser séparément |
 | `docwen_split_pdf`            | Extraire les pages sélectionnées d’un PDF                      | À autoriser séparément |
 | `docwen_merge_tables`         | Regrouper des feuilles de calcul                               | À autoriser séparément |
 | `docwen_merge_images_to_tiff` | Regrouper des images dans un fichier TIFF                      | À autoriser séparément |
+
+Pour annoter un fichier Word existant, autorisez `docwen_validate_docx` et choisissez un `outputDir` distinct. Le fichier source reste intact ; `output.preferred_artifact` désigne la copie commentée. Pour Markdown → DOCX, l’objet facultatif `docwen_convert.proofread` accepte `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule` et `enableSensitiveWord`. Les règles omises utilisent les valeurs par défaut de DocWen installé. Seul le document Word généré est vérifié. Lancez d’abord `docwen_info` : si `validate.docx` ou l’option `proofread` de la conversion choisie manque, mettez DocWen à jour avant de l’utiliser. Ces options ne concernent pas les exports de feuilles de calcul.
 
 Les conversions disponibles dépendent de votre installation de DocWen. Avant de lancer une tâche, le plugin vérifie les fonctions annoncées par DocWen. Pour les champs à renseigner et les protections lors de l’écriture, consultez les [détails techniques (en anglais)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md).
 

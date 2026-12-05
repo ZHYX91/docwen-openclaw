@@ -17,6 +17,12 @@ const outputDirectoryValue = () =>
       "Full path to the output folder on the Gateway computer. Choose a folder that contains none of the input files. All generated files are saved together here.",
   });
 const overwriteValue = () => Type.Optional(Type.Boolean({ default: false }));
+const proofreadingProperties = () => ({
+  enableSymbolPairing: Type.Optional(Type.Boolean()),
+  enableSymbolCorrection: Type.Optional(Type.Boolean()),
+  enableTyposRule: Type.Optional(Type.Boolean()),
+  enableSensitiveWord: Type.Optional(Type.Boolean()),
+});
 const logicalPathValue = () =>
   Type.String({
     minLength: 1,
@@ -104,10 +110,7 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
       parameters: Type.Object(
         {
           file: pathValue(),
-          enableSymbolPairing: Type.Optional(Type.Boolean()),
-          enableSymbolCorrection: Type.Optional(Type.Boolean()),
-          enableTyposRule: Type.Optional(Type.Boolean()),
-          enableSensitiveWord: Type.Optional(Type.Boolean()),
+          ...proofreadingProperties(),
           skipCodeBlocks: Type.Optional(Type.Boolean()),
           skipQuoteBlocks: Type.Optional(Type.Boolean()),
         },
@@ -140,11 +143,35 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
           removeNumbering: Type.Optional(Type.Boolean()),
           addNumbering: Type.Optional(Type.Boolean()),
           numberingScheme: Type.Optional(Type.String({ minLength: 1 })),
+          proofread: Type.Optional(
+            Type.Object(proofreadingProperties(), {
+              additionalProperties: false,
+              description:
+                "Proofread the generated Word document when the selected Markdown-to-DOCX capability advertises this option. Omitted rules use the installed DocWen defaults; this does not edit or separately proofread the Markdown input.",
+            }),
+          ),
         },
         { additionalProperties: false },
       ),
       optional: true,
       execute: execute("docwen_convert"),
+    }),
+    tool({
+      name: "docwen_validate_docx",
+      label: "Check a Word document",
+      description:
+        "Check an existing DOCX and save a separate copy with comments. The original file remains unchanged. Requires the installed DocWen to advertise validate.docx.",
+      parameters: Type.Object(
+        {
+          file: pathValue(),
+          outputDir: outputDirectoryValue(),
+          overwrite: overwriteValue(),
+          ...proofreadingProperties(),
+        },
+        { additionalProperties: false },
+      ),
+      optional: true,
+      execute: execute("docwen_validate_docx"),
     }),
     tool({
       name: "docwen_number_markdown",

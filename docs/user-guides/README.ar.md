@@ -58,11 +58,14 @@
 | `docwen_resources`            | استعراض الصيغ والقوالب وأنظمة الترقيم   | قراءة فقط      |
 | `docwen_validate_markdown`    | فحص Markdown والإبلاغ عن المشكلات       | قراءة فقط      |
 | `docwen_convert`              | تحويل الملفات إلى الصيغة المختارة       | تُفعّل على حدة |
+| `docwen_validate_docx`        | فحص ملف DOCX موجود وحفظ نسخة مع تعليقات | تُفعّل على حدة |
 | `docwen_number_markdown`      | إضافة أرقام عناوين Markdown أو إزالتها  | تُفعّل على حدة |
 | `docwen_merge_pdfs`           | دمج ملفات PDF بالترتيب المحدد           | تُفعّل على حدة |
 | `docwen_split_pdf`            | استخراج صفحات PDF المحددة               | تُفعّل على حدة |
 | `docwen_merge_tables`         | دمج جداول البيانات                      | تُفعّل على حدة |
 | `docwen_merge_images_to_tiff` | دمج الصور في ملف TIFF                   | تُفعّل على حدة |
+
+لإضافة تعليقات التدقيق إلى ملف Word موجود، اسمح بالأداة `docwen_validate_docx` واختر مجلد `outputDir` منفصلًا. يبقى الأصل دون تغيير، ويشير `output.preferred_artifact` إلى النسخة ذات التعليقات. عند تحويل Markdown إلى DOCX، يقبل الكائن الاختياري `docwen_convert.proofread` القيم `enableSymbolPairing` و`enableSymbolCorrection` و`enableTyposRule` و`enableSensitiveWord`. تستخدم القواعد المحذوفة الإعدادات الافتراضية لنسخة DocWen المثبتة، ويُفحص مستند Word الناتج فقط. شغّل `docwen_info` أولًا: إذا لم تتوفر `validate.docx` أو خيار `proofread` للتحويل المختار، فحدّث DocWen قبل استخدامه. لا تنطبق هذه الخيارات على تصدير جداول البيانات.
 
 تعتمد التحويلات المتاحة على برنامج DocWen المثبّت لديك. تتحقق الإضافة من الميزات التي يتيحها قبل بدء المهمة. لمعرفة حقول الإدخال وضوابط الكتابة، راجع [التفاصيل التقنية (بالإنجليزية)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md).
 

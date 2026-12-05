@@ -51,18 +51,21 @@ OpenClaw はローカルの DocWen 実行ファイルを呼び出します。フ
 
 ## ツール
 
-| ツール                        | 機能                                            | 権限             |
-| ----------------------------- | ----------------------------------------------- | ---------------- |
-| `docwen_info`                 | DocWen のインストール状態と利用できる機能を確認 | 読み取り専用     |
-| `docwen_inspect`              | ファイル形式と利用できる操作を確認              | 読み取り専用     |
-| `docwen_resources`            | 形式、テンプレート、番号付け方式を参照          | 読み取り専用     |
-| `docwen_validate_markdown`    | Markdown をチェックして問題を報告               | 読み取り専用     |
-| `docwen_convert`              | ファイルを指定した形式に変換                    | 個別の許可が必要 |
-| `docwen_number_markdown`      | Markdown の見出し番号を追加・削除               | 個別の許可が必要 |
-| `docwen_merge_pdfs`           | 指定した順序で PDF を結合                       | 個別の許可が必要 |
-| `docwen_split_pdf`            | PDF から選択したページを抽出                    | 個別の許可が必要 |
-| `docwen_merge_tables`         | スプレッドシートを結合                          | 個別の許可が必要 |
-| `docwen_merge_images_to_tiff` | 複数の画像を 1 つの TIFF に結合                 | 個別の許可が必要 |
+| ツール                        | 機能                                             | 権限             |
+| ----------------------------- | ------------------------------------------------ | ---------------- |
+| `docwen_info`                 | DocWen のインストール状態と利用できる機能を確認  | 読み取り専用     |
+| `docwen_inspect`              | ファイル形式と利用できる操作を確認               | 読み取り専用     |
+| `docwen_resources`            | 形式、テンプレート、番号付け方式を参照           | 読み取り専用     |
+| `docwen_validate_markdown`    | Markdown をチェックして問題を報告                | 読み取り専用     |
+| `docwen_convert`              | ファイルを指定した形式に変換                     | 個別の許可が必要 |
+| `docwen_validate_docx`        | 既存の DOCX を校正し、コメント付きのコピーを保存 | 個別の許可が必要 |
+| `docwen_number_markdown`      | Markdown の見出し番号を追加・削除                | 個別の許可が必要 |
+| `docwen_merge_pdfs`           | 指定した順序で PDF を結合                        | 個別の許可が必要 |
+| `docwen_split_pdf`            | PDF から選択したページを抽出                     | 個別の許可が必要 |
+| `docwen_merge_tables`         | スプレッドシートを結合                           | 個別の許可が必要 |
+| `docwen_merge_images_to_tiff` | 複数の画像を 1 つの TIFF に結合                  | 個別の許可が必要 |
+
+既存の Word ファイルに校正コメントを付けるには、`docwen_validate_docx` を許可し、別の `outputDir` を指定します。元ファイルは保持され、`output.preferred_artifact` がコメント付きコピーを示します。Markdown → DOCX では、省略可能な `docwen_convert.proofread` オブジェクトに `enableSymbolPairing`、`enableSymbolCorrection`、`enableTyposRule`、`enableSensitiveWord` を指定できます。省略したルールにはインストール済み DocWen の既定値を使い、生成された Word 文書だけを校正します。先に `docwen_info` を実行し、`validate.docx` または選択した変換の `proofread` がなければ、使用前に DocWen を更新してください。これらのオプションは表計算への書き出しには使えません。
 
 利用できる変換は、インストールされている DocWen によって異なります。プラグインは、DocWen が提供する機能を確認してから処理を開始します。入力項目と書き込み時の安全対策については、[技術仕様（英語）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md)を参照してください。
 

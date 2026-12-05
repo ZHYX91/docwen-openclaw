@@ -46,6 +46,7 @@
     "audit:all": "node scripts/run-check.mjs audit-all",
     "package:check": "node scripts/check-package.mjs",
     "acceptance:docwen-package": "node scripts/run-docwen-package-acceptance.mjs",
+    "test:gateway-source": "node scripts/verify-source-gateway.mjs",
     "release:build": "node scripts/build-release.mjs",
     "check": "node scripts/run-check.mjs",
     "prepack": "node scripts/run-check.mjs",

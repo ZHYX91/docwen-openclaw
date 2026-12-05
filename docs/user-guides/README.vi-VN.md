@@ -58,11 +58,14 @@ OpenClaw gọi tệp thực thi DocWen trên máy. Việc kiểm tra tệp khôn
 | `docwen_resources`            | Tra cứu định dạng, mẫu và kiểu đánh số                  | Chỉ đọc            |
 | `docwen_validate_markdown`    | Kiểm tra Markdown và báo các vấn đề                     | Chỉ đọc            |
 | `docwen_convert`              | Chuyển đổi tệp sang định dạng đã chọn                   | Cần cho phép riêng |
+| `docwen_validate_docx`        | Kiểm tra DOCX hiện có và lưu bản sao có chú thích       | Cần cho phép riêng |
 | `docwen_number_markdown`      | Thêm hoặc xóa số thứ tự của tiêu đề Markdown            | Cần cho phép riêng |
 | `docwen_merge_pdfs`           | Gộp các tệp PDF theo thứ tự được chỉ định               | Cần cho phép riêng |
 | `docwen_split_pdf`            | Trích xuất các trang PDF đã chọn                        | Cần cho phép riêng |
 | `docwen_merge_tables`         | Gộp bảng tính                                           | Cần cho phép riêng |
 | `docwen_merge_images_to_tiff` | Gộp hình ảnh thành một tệp TIFF                         | Cần cho phép riêng |
+
+Để thêm chú thích hiệu đính vào tệp Word hiện có, cho phép `docwen_validate_docx` và chọn `outputDir` riêng. Tệp gốc được giữ nguyên; `output.preferred_artifact` trỏ tới bản sao có chú thích. Với Markdown → DOCX, đối tượng tùy chọn `docwen_convert.proofread` nhận `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule` và `enableSensitiveWord`. Quy tắc bị bỏ qua dùng mặc định của DocWen đã cài; chỉ tài liệu Word được tạo mới được kiểm tra. Chạy `docwen_info` trước: nếu thiếu `validate.docx` hoặc tùy chọn `proofread` của phép chuyển đổi đã chọn, hãy cập nhật DocWen trước khi dùng. Các tùy chọn này không áp dụng cho xuất bảng tính.
 
 Các phép chuyển đổi có thể dùng phụ thuộc vào bản DocWen đã cài. Plugin kiểm tra những tính năng mà bản cài đó cung cấp trước khi bắt đầu tác vụ. Xem [chi tiết kỹ thuật (tiếng Anh)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md) để biết các trường đầu vào và biện pháp bảo vệ khi ghi.
 

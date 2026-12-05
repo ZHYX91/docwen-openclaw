@@ -20,7 +20,7 @@ function registerTools(config = {}) {
 }
 
 describe("public OpenClaw entry point", () => {
-  it("registers the four read tools and six optional write tools", () => {
+  it("registers the four read tools and seven optional write tools", () => {
     const registrations = registerTools();
     expect(registrations.filter((entry) => !entry.optional).map((entry) => entry.tool.name)).toEqual([
       "docwen_info",
@@ -30,12 +30,36 @@ describe("public OpenClaw entry point", () => {
     ]);
     expect(registrations.filter((entry) => entry.optional).map((entry) => entry.tool.name)).toEqual([
       "docwen_convert",
+      "docwen_validate_docx",
       "docwen_number_markdown",
       "docwen_merge_pdfs",
       "docwen_split_pdf",
       "docwen_merge_tables",
       "docwen_merge_images_to_tiff",
     ]);
+  });
+
+  it("exposes separate copy and export proofreading options through registered tools", () => {
+    const tools = registerTools();
+    const validate = tools.find(({ tool }) => tool.name === "docwen_validate_docx");
+    expect(validate?.optional).toBe(true);
+    const destination = { file: "/inputs/review.docx", outputDir: "/outputs/review" };
+    expect(Check(validate!.tool.parameters, { ...destination, enableSymbolCorrection: false })).toBe(true);
+    expect(Check(validate!.tool.parameters, { file: destination.file })).toBe(false);
+    expect(Check(validate!.tool.parameters, { ...destination, skipCodeBlocks: true })).toBe(false);
+    const convert = tools.find(({ tool }) => tool.name === "docwen_convert")!.tool;
+    const conversion = {
+      inputs: [{ file: "/inputs/note.md", kind: "document", role: "source", logicalPath: "note.md" }],
+      to: "docx",
+      outputDir: "/outputs/export",
+    };
+    expect(Check(convert.parameters, { ...conversion, proofread: { enableSymbolCorrection: false } })).toBe(
+      true,
+    );
+    expect(Check(convert.parameters, { ...conversion, proofread: { enableSymbolCorrection: "false" } })).toBe(
+      false,
+    );
+    expect(Check(convert.parameters, { ...conversion, proofread: { skipCodeBlocks: true } })).toBe(false);
   });
 
   it("forwards a registered inspection call, Gateway configuration and caller cancellation", async () => {

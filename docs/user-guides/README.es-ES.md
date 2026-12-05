@@ -58,11 +58,14 @@ Las rutas deben apuntar a archivos en **el equipo del Gateway**, no en otro disp
 | `docwen_resources`            | Explorar formatos, plantillas y esquemas de numeración          | Solo lectura          |
 | `docwen_validate_markdown`    | Revisar Markdown e informar de problemas                        | Solo lectura          |
 | `docwen_convert`              | Convertir archivos al formato elegido                           | Permitir por separado |
+| `docwen_validate_docx`        | Revisar un DOCX existente y guardar una copia con comentarios   | Permitir por separado |
 | `docwen_number_markdown`      | Añadir o quitar la numeración de los títulos Markdown           | Permitir por separado |
 | `docwen_merge_pdfs`           | Unir PDF en el orden indicado                                   | Permitir por separado |
 | `docwen_split_pdf`            | Extraer las páginas seleccionadas de un PDF                     | Permitir por separado |
 | `docwen_merge_tables`         | Combinar hojas de cálculo                                       | Permitir por separado |
 | `docwen_merge_images_to_tiff` | Combinar imágenes en un TIFF                                    | Permitir por separado |
+
+Para anotar un archivo Word existente, permita `docwen_validate_docx` y elija un `outputDir` separado. El original se conserva; `output.preferred_artifact` indica la copia con comentarios. Para Markdown → DOCX, el objeto opcional `docwen_convert.proofread` acepta `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule` y `enableSensitiveWord`. Las reglas omitidas usan los valores predeterminados de DocWen instalado. Solo se revisa el documento Word generado. Ejecute primero `docwen_info`: si no está disponible `validate.docx` o la opción `proofread` de la conversión elegida, actualice DocWen antes de usarla. Estas opciones no se aplican a las exportaciones de hojas de cálculo.
 
 Las conversiones disponibles dependen de tu instalación de DocWen. El plugin comprueba las funciones que DocWen declara disponibles antes de iniciar una tarea. Para conocer los campos de entrada y las protecciones de escritura, consulta los [detalles técnicos (en inglés)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md).
 

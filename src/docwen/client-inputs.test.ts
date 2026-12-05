@@ -138,6 +138,133 @@ describe("formats advertised by DocWen Machine capabilities", () => {
   );
 
   const wordCapability = sourceWord.result.capabilities[0]!;
+
+  it.each([true, false])("forwards an explicitly %s export proofreading rule", async (enabled) => {
+    const file = await sourceFile("md");
+    mocks.query.mockResolvedValue({ result: { capabilities: [wordCapability] } });
+    await executeDocWenTool(
+      "docwen_convert",
+      {
+        inputs: [{ file, kind: "document", role: "source", logicalPath: "note.md" }],
+        to: "docx",
+        outputDir: path.join(path.dirname(file), "result"),
+        proofread: { enableSymbolCorrection: enabled },
+      },
+      {},
+    );
+    expect(mocks.planned).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: { proofread: { enable_symbol_correction: enabled } },
+      }),
+    );
+  });
+
+  it.each([
+    { proofread: { enableSymbolCorrection: "false" }, code: "docwen_invalid_parameter" },
+    { proofread: { skipCodeBlocks: true }, code: "docwen_invalid_parameter" },
+    { proofread: [], code: "docwen_invalid_parameter" },
+  ])("rejects malformed export proofreading before planning: $proofread", async ({ proofread, code }) => {
+    const file = await sourceFile("md");
+    mocks.query.mockResolvedValue({ result: { capabilities: [wordCapability] } });
+    const result = await executeDocWenTool(
+      "docwen_convert",
+      {
+        inputs: [{ file, kind: "document", role: "source", logicalPath: "note.md" }],
+        to: "docx",
+        outputDir: path.join(path.dirname(file), "result"),
+        proofread,
+      },
+      {},
+    );
+    expect(result).toMatchObject({ status: "failed", error: { code } });
+    expect(mocks.planned).not.toHaveBeenCalled();
+  });
+
+  it("rejects export proofreading when the selected Core capability does not advertise it", async () => {
+    const file = await sourceFile("md");
+    mocks.query.mockResolvedValue({
+      result: {
+        capabilities: [
+          {
+            ...wordCapability,
+            options_schema: { type: "object", properties: {}, additionalProperties: false },
+          },
+        ],
+      },
+    });
+    const result = await executeDocWenTool(
+      "docwen_convert",
+      {
+        inputs: [{ file, kind: "document", role: "source", logicalPath: "note.md" }],
+        to: "docx",
+        outputDir: path.join(path.dirname(file), "result"),
+        proofread: {},
+      },
+      {},
+    );
+    expect(result).toMatchObject({ status: "failed", error: { code: "docwen_option_unsupported" } });
+    expect(mocks.planned).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    "plans an annotated DOCX copy only with an available capability: %s",
+    async (available) => {
+      const file = await sourceFile("docx");
+      const capability = {
+        ...wordCapability,
+        capability_id: "validate.docx",
+        operation: "validate",
+        input_shape: {
+          slots: [
+            {
+              kind: "document",
+              role: "source",
+              min_items: 1,
+              max_items: 1,
+              media_types: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+            },
+          ],
+          undeclared_roles: "reject",
+        },
+        options_schema: { type: "object", properties: { enable_symbol_correction: { type: "boolean" } } },
+      };
+      mocks.query.mockResolvedValue({ result: { capabilities: available ? [capability] : [] } });
+      const result = await executeDocWenTool(
+        "docwen_validate_docx",
+        {
+          file,
+          outputDir: path.join(path.dirname(file), "review"),
+          enableSymbolCorrection: false,
+        },
+        {},
+      );
+      if (available) {
+        expect(mocks.planned).toHaveBeenCalledWith(
+          expect.objectContaining({
+            capability_id: "validate.docx",
+            options: { enable_symbol_correction: false },
+            inputs: [
+              expect.objectContaining({
+                kind: "document",
+                role: "source",
+                sha256: createHash("sha256").update(sourceBytes).digest("hex"),
+              }),
+            ],
+          }),
+        );
+        expect(result).toMatchObject({
+          publication: { state: "not_published" },
+          error: { code: "probe_stop" },
+        });
+      } else {
+        expect(mocks.planned).not.toHaveBeenCalled();
+        expect(result).toMatchObject({
+          publication: { state: "not_published" },
+          error: { code: "docwen_capability_unavailable" },
+        });
+      }
+    },
+  );
   const workbookCapability = {
     ...wordCapability,
     capability_id: "convert.markdown.to_xlsx",

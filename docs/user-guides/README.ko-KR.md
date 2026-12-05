@@ -51,18 +51,21 @@ OpenClaw는 로컬 DocWen 실행 파일을 호출합니다. 파일을 검사할 
 
 ## 도구
 
-| 도구                          | 기능                                     | 권한           |
-| ----------------------------- | ---------------------------------------- | -------------- |
-| `docwen_info`                 | DocWen 설치 상태와 사용 가능한 기능 확인 | 읽기 전용      |
-| `docwen_inspect`              | 파일 형식과 가능한 작업 확인             | 읽기 전용      |
-| `docwen_resources`            | 형식, 템플릿, 번호 매기기 방식 조회      | 읽기 전용      |
-| `docwen_validate_markdown`    | Markdown을 검사하고 문제 보고            | 읽기 전용      |
-| `docwen_convert`              | 파일을 선택한 형식으로 변환              | 개별 허용 필요 |
-| `docwen_number_markdown`      | Markdown 제목 번호 추가 또는 제거        | 개별 허용 필요 |
-| `docwen_merge_pdfs`           | 지정한 순서대로 PDF 병합                 | 개별 허용 필요 |
-| `docwen_split_pdf`            | PDF에서 선택한 페이지 추출               | 개별 허용 필요 |
-| `docwen_merge_tables`         | 스프레드시트 합치기                      | 개별 허용 필요 |
-| `docwen_merge_images_to_tiff` | 여러 이미지를 하나의 TIFF로 합치기       | 개별 허용 필요 |
+| 도구                          | 기능                                       | 권한           |
+| ----------------------------- | ------------------------------------------ | -------------- |
+| `docwen_info`                 | DocWen 설치 상태와 사용 가능한 기능 확인   | 읽기 전용      |
+| `docwen_inspect`              | 파일 형식과 가능한 작업 확인               | 읽기 전용      |
+| `docwen_resources`            | 형식, 템플릿, 번호 매기기 방식 조회        | 읽기 전용      |
+| `docwen_validate_markdown`    | Markdown을 검사하고 문제 보고              | 읽기 전용      |
+| `docwen_convert`              | 파일을 선택한 형식으로 변환                | 개별 허용 필요 |
+| `docwen_validate_docx`        | 기존 DOCX를 교정하고 주석이 있는 사본 저장 | 개별 허용 필요 |
+| `docwen_number_markdown`      | Markdown 제목 번호 추가 또는 제거          | 개별 허용 필요 |
+| `docwen_merge_pdfs`           | 지정한 순서대로 PDF 병합                   | 개별 허용 필요 |
+| `docwen_split_pdf`            | PDF에서 선택한 페이지 추출                 | 개별 허용 필요 |
+| `docwen_merge_tables`         | 스프레드시트 합치기                        | 개별 허용 필요 |
+| `docwen_merge_images_to_tiff` | 여러 이미지를 하나의 TIFF로 합치기         | 개별 허용 필요 |
+
+기존 Word 파일에 교정 주석을 추가하려면 `docwen_validate_docx`를 허용하고 별도의 `outputDir`를 선택하세요. 원본은 보존되며 `output.preferred_artifact`가 주석이 있는 사본을 가리킵니다. Markdown → DOCX에서는 선택 사항인 `docwen_convert.proofread` 객체에 `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule`, `enableSensitiveWord`를 지정할 수 있습니다. 생략한 규칙은 설치된 DocWen의 기본값을 사용하며 생성된 Word 문서만 교정합니다. 먼저 `docwen_info`를 실행하세요. `validate.docx` 또는 선택한 변환의 `proofread` 옵션이 없으면 사용 전에 DocWen을 업데이트하세요. 이 옵션은 스프레드시트 내보내기에 적용되지 않습니다.
 
 사용 가능한 변환은 설치된 DocWen에 따라 달라집니다. 플러그인은 작업을 시작하기 전에 DocWen이 제공하는 기능을 확인합니다. 입력 항목과 쓰기 작업의 보호 장치는 [기술 세부 사항(영어)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md)을 확인하세요.
 
