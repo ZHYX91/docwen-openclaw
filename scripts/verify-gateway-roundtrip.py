@@ -1,4 +1,4 @@
-"""Exercise the exact packages already verified by the Linux release gate."""
+"""Exercise a verified plugin archive through the real installed Gateway."""
 
 import hashlib
 import json
@@ -68,7 +68,7 @@ def await_gateway(gateway, url):
     raise TimeoutError("Gateway startup timed out")
 
 
-def observe_round_trip(url, token, work, core_version):
+def observe_round_trip(url, token, work, core_version, *, evidence_dir=None, require_proofreading=False):
     info = invoke(url, token, "docwen_info", {})
     assert info["server"]["version"] == core_version
     protocol = info["machine_protocol"]
@@ -89,6 +89,9 @@ def observe_round_trip(url, token, work, core_version):
     outputs = {}
     files = [("docx", docx), ("markdown", markdown)]
     capabilities = {item["capability_id"]: item for item in info["capabilities"]}
+    if require_proofreading:
+        assert capabilities.get("validate.docx", {}).get("availability") == "available"
+        assert "proofread" in capabilities["convert.markdown_source.to_docx"]["options_schema"]["properties"]
     rules = {
         "enableSymbolPairing": False, "enableSymbolCorrection": True,
         "enableTyposRule": False, "enableSensitiveWord": False,
@@ -119,6 +122,11 @@ def observe_round_trip(url, token, work, core_version):
     for name, file in files:
         data = file.read_bytes()
         outputs[name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        if evidence_dir is not None:
+            saved = evidence_dir / f"{name}{file.suffix}"
+            saved.write_bytes(data)
+            assert hashlib.sha256(saved.read_bytes()).hexdigest() == outputs[name]["sha256"]
+            outputs[name]["evidenceFile"] = saved.name
     return outputs
 
 
@@ -141,9 +149,15 @@ def assert_proofread_copy(file):
     assert "".join(selected) == "１"
 
 
-def verify(candidate, core, core_version):
-    record = read_json(candidate / "CANDIDATE.json")
-    archive = candidate / record["package"]["name"]
+def verify(candidate, core, core_version, *, source_integration=False, evidence_dir=None):
+    record = read_json(candidate / ("SOURCE_PACKAGE.json" if source_integration else "CANDIDATE.json"))
+    if source_integration:
+        assert record["kind"] == "source-integration-package"
+    archive = (candidate / record["package"]["name"]).resolve(strict=True)
+    assert archive.parent == candidate
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == record["package"]["sha256"]
+    if evidence_dir is not None:
+        evidence_dir.mkdir(parents=True, exist_ok=False)
     package = read_json(Path("package.json"))
     cli = Path("node_modules/openclaw/openclaw.mjs").resolve(strict=True)
     node = shutil.which("node")
@@ -163,7 +177,7 @@ def verify(candidate, core, core_version):
             "plugins": {"allow": ["docwen"], "entries": {"docwen": {"enabled": True, "config": {
                 "binaryPath": str(core), "language": "en_US", "readTimeoutMs": 30000, "writeTimeoutMs": 120000,
             }}}},
-            "tools": {"allow": ["docwen_info", "docwen_convert"]},
+            "tools": {"allow": ["docwen_info", "docwen_convert", "docwen_validate_docx"]},
         }), encoding="utf-8")
         env = {
             "PATH": os.environ["PATH"],
@@ -198,7 +212,7 @@ def verify(candidate, core, core_version):
             )
             try:
                 await_gateway(gateway, url)
-                outputs = observe_round_trip(url, token, work, core_version)
+                outputs = observe_round_trip(url, token, work, core_version, evidence_dir=evidence_dir, require_proofreading=source_integration)
             except BaseException:
                 tail = log_path.read_text(encoding="utf-8", errors="replace")[-5000:]
                 print(tail.replace(token, "[redacted]"), file=sys.stderr)
@@ -214,15 +228,23 @@ def verify(candidate, core, core_version):
                     raise
             assert status in (0, -15), status
     assert not root.exists()
-    print(json.dumps({
+    report = {
+        "verification": "source-integration" if source_integration else "release-gate",
         "plugin": record["version"], "pluginSha256": record["package"]["sha256"],
         "core": core_version, "gateway": version, "machine": "2.0", "bundle": "v3",
         "sourceUnchanged": True, "outputs": outputs, "gatewayExit": status, "privateStateRemoved": True,
-    }))
+    }
+    if evidence_dir is not None:
+        (evidence_dir / "acceptance.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report))
 
 
 if __name__ == "__main__":
-    assert __debug__ and len(sys.argv) == 4, (
-        "verify-gateway-roundtrip.py CANDIDATE_DIRECTORY DOCWEN_CLI CORE_VERSION"
-    )
-    verify(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]).resolve(strict=True), sys.argv[3])
+    assert __debug__
+    if len(sys.argv) == 6 and sys.argv[1] == "--source-integration":
+        directory = Path(sys.argv[2]).resolve(strict=True)
+        verify(directory, Path(sys.argv[3]).resolve(strict=True), sys.argv[4],
+               source_integration=True, evidence_dir=Path(sys.argv[5]).resolve())
+    else:
+        assert len(sys.argv) == 4, "verify-gateway-roundtrip.py CANDIDATE_DIRECTORY DOCWEN_CLI CORE_VERSION"
+        verify(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]).resolve(strict=True), sys.argv[3])
