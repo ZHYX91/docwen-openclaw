@@ -11,6 +11,7 @@ import { PACKAGE_VERSION, RELEASE_TARBALL_FILENAME, verifyTarballBuffer } from "
 
 export const CANDIDATE_FILE = "CANDIDATE.json";
 const SCHEMA = "docwen.openclaw.release_candidate.v1";
+export const RELEASE_WORKFLOW_PATH = ".github/workflows/publish-release.yml";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const canonical = (value) => `${JSON.stringify(value)}\n`;
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
@@ -171,10 +172,11 @@ export function validateArtifactTransport(
     artifact.workflow_run.head_sha !== run.head_sha ||
     run.id !== source.runId ||
     run.run_attempt !== source.attempt ||
+    !commitId(run.head_sha) ||
     run.repository?.id !== repositoryId ||
     run.head_repository?.id !== repositoryId ||
-    run.path !== ".github/workflows/release.yml" ||
-    !["push", "workflow_dispatch"].includes(run.event) ||
+    run.path !== RELEASE_WORKFLOW_PATH ||
+    run.event !== "workflow_dispatch" ||
     run.status !== "completed" ||
     (publish && source.kind !== "publication") ||
     jobs?.total_count !== jobs?.jobs?.length ||
@@ -227,6 +229,15 @@ function checked(command, args) {
   return result.stdout.trim();
 }
 
+export function assertAcceptanceTree(tree, commit) {
+  if (!commitId(commit)) throw new Error("candidate_acceptance_commit_invalid");
+  const object = `${commit}^{commit}`;
+  if (spawnSync("git", ["cat-file", "-e", object], { windowsHide: true }).status !== 0)
+    checked("git", ["fetch", "--no-tags", "origin", commit]);
+  if (checked("git", ["rev-parse", `${commit}^{tree}`]) !== tree)
+    throw new Error("candidate_acceptance_tree_mismatch");
+}
+
 export function verifyCandidateProvenance(directory, record, repository) {
   if (record.source.repository.toLowerCase() !== repository.toLowerCase())
     throw new Error("candidate_repository_mismatch");
@@ -238,7 +249,7 @@ export function verifyCandidateProvenance(directory, record, repository) {
       "--repo",
       repository,
       "--signer-workflow",
-      `${repository}/.github/workflows/release.yml`,
+      `${repository}/${RELEASE_WORKFLOW_PATH}`,
       "--source-ref",
       record.source.ref,
       "--source-digest",
@@ -278,7 +289,7 @@ async function main() {
       jobs,
       publish: env.RELEASE_MODE === "publish",
     });
-    output({ run_id: source.runId });
+    output({ run_id: source.runId, producer_commit: run.head_sha });
     return;
   }
   if (!directory) throw new Error("candidate_directory_required");
@@ -300,6 +311,14 @@ async function main() {
   } else if (mode === "verify" && process.argv.length === 4) {
     candidate = loadCandidate(directory, env.RELEASE_MODE === "publish");
     verifyCandidateProvenance(directory, candidate.record, env.GITHUB_REPOSITORY);
+    assertAcceptanceTree(candidate.record.source.tree, candidate.record.source.commit);
+    if (env.RELEASE_MODE === "publish") {
+      assertAcceptanceTree(candidate.record.source.tree, env.CANDIDATE_PRODUCER_COMMIT);
+      const api = githubApi(env.GITHUB_REPOSITORY, env.GH_TOKEN);
+      await assertSourceAccepted(api, candidate.record.source, env.DEFAULT_BRANCH, env.GITHUB_SHA);
+    } else if (env.RELEASE_MODE === "verify") {
+      assertAcceptanceTree(candidate.record.source.tree, env.GITHUB_SHA);
+    }
   } else if (mode === "assemble" && process.argv.length === 6) {
     candidate = assembleCandidate(directory, destination, pinFile);
   } else

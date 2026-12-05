@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CANDIDATE_FILE,
+  RELEASE_WORKFLOW_PATH,
   artifactAttempt,
   assembleCandidate,
   assertSourceAccepted,
@@ -119,7 +120,7 @@ function transport(kind = "publication") {
     repository: { id: 17 },
     head_repository: { id: 17 },
     head_sha: SOURCE.commit,
-    path: ".github/workflows/release.yml",
+    path: RELEASE_WORKFLOW_PATH,
     event: "workflow_dispatch",
     status: "completed",
     conclusion: "success",
@@ -151,6 +152,16 @@ describe("retained artifact transport", () => {
     });
     run.conclusion = "failure";
     expect(validateArtifactTransport(artifact, run, options).attempt).toBe(2);
+  });
+
+  it("rejects a legacy release workflow producer or a tag-push run", () => {
+    const { artifact, run, options } = transport();
+    expect(() =>
+      validateArtifactTransport(artifact, { ...run, path: ".github/workflows/release.yml" }, options),
+    ).toThrow("candidate_artifact_transport_rejected");
+    expect(() => validateArtifactTransport(artifact, { ...run, event: "push" }, options)).toThrow(
+      "candidate_artifact_transport_rejected",
+    );
   });
 
   it.each([
