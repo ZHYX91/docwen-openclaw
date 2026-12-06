@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -20,7 +21,7 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def invoke(url, token, name, arguments):
+def invoke(url, token, name, arguments, *, expect_failure=False):
     request = urllib.request.Request(
         url + "/tools/invoke",
         data=json.dumps({"tool": name, "args": arguments, "sessionKey": "main"}).encode(),
@@ -33,8 +34,11 @@ def invoke(url, token, name, arguments):
     details = result.get("details")
     if details is None:
         details = json.loads(result["content"][0]["text"])
-    assert details.get("status") not in {"failed", "unknown", "partial"}, name
-    assert not details.get("error"), (name, details.get("diagnostic_summary"))
+    if expect_failure:
+        assert details.get("status") == "failed" and details.get("error"), (name, details)
+    else:
+        assert details.get("status") not in {"failed", "unknown", "partial"}, name
+        assert not details.get("error"), (name, details.get("diagnostic_summary"))
     return details
 
 
@@ -130,29 +134,124 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None, req
     return outputs
 
 
-def assert_proofread_copy(file):
+def assert_proofread_copy(file, *, existing_comment=False):
     namespace = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     with zipfile.ZipFile(file) as package:
         comments = ElementTree.fromstring(package.read("word/comments.xml"))
-        [comment] = list(comments)
+        if existing_comment:
+            assert len(comments) == 2
+            old = [item for item in comments if "".join(item.itertext()) == "EXISTING COMMENT WITNESS"]
+            assert len(old) == 1
+            [comment] = [item for item in comments if item is not old[0]]
+        else:
+            [comment] = list(comments)
         assert "１" in "".join(comment.itertext())
         document = ElementTree.fromstring(package.read("word/document.xml"))
     selected = []
     active = False
     for element in document.iter():
-        if element.tag == namespace + "commentRangeStart":
+        if element.tag == namespace + "commentRangeStart" and element.get(namespace + "id") == comment.get(namespace + "id"):
             active = True
-        elif element.tag == namespace + "commentRangeEnd":
+        elif element.tag == namespace + "commentRangeEnd" and element.get(namespace + "id") == comment.get(namespace + "id"):
             active = False
         elif active and element.tag == namespace + "t":
             selected.append(element.text or "")
     assert "".join(selected) == "１"
 
 
-def verify(candidate, core, core_version, *, source_integration=False, evidence_dir=None):
+def observe_source_core_cases(url, token, work, source_core, record, evidence_dir):
+    """Exercise the actual registered tool with source-only OPC compatibility inputs."""
+    outputs = {}
+    info = invoke(url, token, "docwen_info", {})
+    capabilities = {item["capability_id"]: item for item in info["capabilities"]}
+    assert capabilities.get("convert.docx.to_markdown", {}).get("availability") == "available"
+    outputs["sourceCaseCatalog"] = {
+        "docxConversion": capabilities["convert.docx.to_markdown"]["availability"],
+        "pptxConversion": capabilities.get("convert.pptx.to_markdown", {}).get("availability", "not-advertised"),
+        "scope": "DOCX uses the public Machine route; PPTX reader validation belongs to GUI/CLI when no Machine route is advertised",
+    }
+    for name in ("case.docx",):
+        original = (source_core / name).read_bytes()
+        assert hashlib.sha256(original).hexdigest() == record["fixtures"]["inputs"][name]["sha256"]
+        source = work / name
+        source.write_bytes(original)
+        destination = work / (name + "-markdown")
+        result = invoke(url, token, "docwen_convert", {
+            "inputs": [{"file": str(source), "kind": "document", "role": "source", "logicalPath": source.name}],
+            "to": "md", "outputDir": str(destination), "keepImages": True,
+        })
+        markdown = Path(result["output"]["preferred_artifact"]).resolve(strict=True)
+        assert markdown.is_relative_to(destination)
+        text = markdown.read_text(encoding="utf-8-sig")
+        assert "OPC DOCX CASE WITNESS １" in text
+        images = list(destination.rglob("*.png"))
+        assert images, "registered conversion did not return the fixture image"
+        for image in images:
+            assert hashlib.sha256(image.read_bytes()).hexdigest() == record["fixtures"]["imageSha256"]
+            assert image.name in text, "returned image has no Markdown reference"
+        assert source.read_bytes() == original
+        files = [("markdown", markdown), *[(f"image{index}", image) for index, image in enumerate(images)]]
+        if source.suffix == ".docx":
+            checked_directory = work / "case.docx-checked"
+            checked_result = invoke(url, token, "docwen_validate_docx", {
+                "file": str(source), "outputDir": str(checked_directory),
+                "enableSymbolPairing": False, "enableSymbolCorrection": True,
+                "enableTyposRule": False, "enableSensitiveWord": False,
+            })
+            checked = Path(checked_result["output"]["preferred_artifact"]).resolve(strict=True)
+            assert checked.is_relative_to(checked_directory)
+            assert_proofread_copy(checked, existing_comment=True)
+            assert source.read_bytes() == original
+            files.append(("proofread", checked))
+        if evidence_dir is not None:
+            saved_input = evidence_dir / ("input-" + name)
+            saved_input.write_bytes(original)
+            outputs["input-" + name] = {"evidenceFile": saved_input.name, "sha256": hashlib.sha256(original).hexdigest(), "sourceUnchanged": True}
+        for label, file in files:
+            data = file.read_bytes()
+            key = name + "-" + label
+            outputs[key] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+            if evidence_dir is not None:
+                saved = evidence_dir / (key + file.suffix)
+                saved.write_bytes(data)
+                assert saved.read_bytes() == data
+                outputs[key]["evidenceFile"] = saved.name
+    duplicate = work / "duplicate.docx"
+    duplicate.write_bytes((source_core / duplicate.name).read_bytes())
+    original_hash = hashlib.sha256(duplicate.read_bytes()).hexdigest()
+    assert original_hash == record["fixtures"]["inputs"][duplicate.name]["sha256"]
+    destination = work / "rejected-output"
+    rejected = invoke(url, token, "docwen_convert", {
+        "inputs": [{"file": str(duplicate), "kind": "document", "role": "source", "logicalPath": duplicate.name}],
+        "to": "md", "outputDir": str(destination),
+    }, expect_failure=True)
+    assert not rejected.get("output")
+    assert not list(destination.rglob("*")), "rejected ambiguous input left a partial output"
+    assert hashlib.sha256(duplicate.read_bytes()).hexdigest() == original_hash
+    outputs["sourceCaseRejection"] = {
+        "status": rejected["status"], "error": rejected["error"],
+        "diagnostic_summary": rejected.get("diagnostic_summary"),
+        "sourceSha256": original_hash, "sourceUnchanged": True, "partialOutputCount": 0,
+    }
+    if evidence_dir is not None:
+        (evidence_dir / "input-duplicate.docx").write_bytes(duplicate.read_bytes())
+    return outputs
+
+
+def verify(candidate, core, core_version, *, source_integration=False, evidence_dir=None, source_core=None):
     record = read_json(candidate / ("SOURCE_PACKAGE.json" if source_integration else "CANDIDATE.json"))
     if source_integration:
         assert record["kind"] == "source-integration-package"
+    core_source_record = None
+    if source_core is not None:
+        assert source_integration, "source Core is not a release-bundle approval input"
+        core_source_record = read_json(source_core / "SOURCE_CORE.json")
+        assert core_source_record["kind"] == "source-checkout-not-release-bundle"
+        assert core_source_record["repository"] == "ZHYX91/docwen"
+        assert re.fullmatch(r"[0-9a-f]{40}", core_source_record["commit"])
+        assert core == (source_core / "DocWenCLI").resolve(strict=True)
+        assert hashlib.sha256(core.read_bytes()).hexdigest() == core_source_record["launcherSha256"]
+        assert core_source_record["version"] == core_version
     archive = (candidate / record["package"]["name"]).resolve(strict=True)
     assert archive.parent == candidate
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == record["package"]["sha256"]
@@ -213,6 +312,8 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
             try:
                 await_gateway(gateway, url)
                 outputs = observe_round_trip(url, token, work, core_version, evidence_dir=evidence_dir, require_proofreading=source_integration)
+                if core_source_record is not None:
+                    outputs.update(observe_source_core_cases(url, token, work, source_core, core_source_record, evidence_dir))
             except BaseException:
                 tail = log_path.read_text(encoding="utf-8", errors="replace")[-5000:]
                 print(tail.replace(token, "[redacted]"), file=sys.stderr)
@@ -234,6 +335,10 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
         "core": core_version, "gateway": version, "machine": "2.0", "bundle": "v3",
         "sourceUnchanged": True, "outputs": outputs, "gatewayExit": status, "privateStateRemoved": True,
     }
+    if core_source_record is not None:
+        report["coreSource"] = core_source_record
+    if source_integration:
+        report["pluginSource"] = {"commit": record["commit"], "tree": record["tree"]}
     if evidence_dir is not None:
         (evidence_dir / "acceptance.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report))
@@ -241,10 +346,11 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
 
 if __name__ == "__main__":
     assert __debug__
-    if len(sys.argv) == 6 and sys.argv[1] == "--source-integration":
+    if len(sys.argv) in (6, 7) and sys.argv[1] == "--source-integration":
         directory = Path(sys.argv[2]).resolve(strict=True)
         verify(directory, Path(sys.argv[3]).resolve(strict=True), sys.argv[4],
-               source_integration=True, evidence_dir=Path(sys.argv[5]).resolve())
+               source_integration=True, evidence_dir=Path(sys.argv[5]).resolve(),
+               source_core=Path(sys.argv[6]).resolve(strict=True) if len(sys.argv) == 7 else None)
     else:
         assert len(sys.argv) == 4, "verify-gateway-roundtrip.py CANDIDATE_DIRECTORY DOCWEN_CLI CORE_VERSION"
         verify(Path(sys.argv[1]).resolve(strict=True), Path(sys.argv[2]).resolve(strict=True), sys.argv[3])

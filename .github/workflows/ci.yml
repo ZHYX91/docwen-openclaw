@@ -2,6 +2,11 @@ name: CI
 
 on:
   workflow_dispatch:
+    inputs:
+      core_commit:
+        description: "Optional 40-hex ZHYX91/docwen source commit for integration only (not release approval)"
+        required: false
+        type: string
   push:
     branches: [main]
   pull_request:
@@ -15,53 +20,9 @@ concurrency:
 
 jobs:
   gateway-source:
-    name: Source Gateway integration (not release approval)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - name: Install the same pinned source-test dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          package_manager="$(node -p 'require("./package.json").packageManager')"
-          [[ "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          npm install --global "$package_manager"
-          test "$(npm --version)" = "${package_manager#npm@}"
-          npm ci
-          npm run build
-      - name: Fetch the fixed published Core bytes
-        shell: bash
-        run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/DocWenCLI-0.24.2-linux-x64.tar.gz"
-          curl --fail --location --retry 2 --output "$archive" https://github.com/ZHYX91/docwen/releases/download/0.24.2/DocWenCLI-0.24.2-linux-x64.tar.gz
-          echo "a3d054f62024296bbb076ccf370fae0d892c075ca123d687bdbbc8f83ea33211  $archive" | sha256sum --check --strict
-          mkdir "$RUNNER_TEMP/docwen-core"
-          tar -xzf "$archive" -C "$RUNNER_TEMP/docwen-core" --no-same-owner
-      - name: Exercise registered tools and independently inspect their files
-        shell: bash
-        run: |
-          set -euo pipefail
-          binary="$RUNNER_TEMP/docwen-core/DocWenCLI-0.24.2-linux-x64/DocWenCLI"
-          test -x "$binary"
-          npm run test:gateway-source -- "$RUNNER_TEMP/source-plugin" "$binary" 0.24.2 "$RUNNER_TEMP/gateway-source-evidence"
-      - name: Retain synthetic integration outputs
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: source-gateway-evidence-${{ github.sha }}
-          path: ${{ runner.temp }}/gateway-source-evidence
-          if-no-files-found: warn
-          retention-days: 7
+    uses: ./.github/workflows/gateway-source.yml
+    with:
+      core_commit: ${{ github.event_name == 'workflow_dispatch' && inputs.core_commit || '' }}
   linux-owner:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

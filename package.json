@@ -51,7 +51,7 @@
     "check": "node scripts/run-check.mjs",
     "prepack": "node scripts/run-check.mjs",
     "check:source": "node scripts/run-check.mjs source",
-    "test:audit-policy": "node --test scripts/audit-policy.node-test.mjs"
+    "test:audit-policy": "node --test scripts/audit-policy.node-test.mjs scripts/release-security.node-test.mjs scripts/release-toolchain-audit.node-test.mjs"
   },
   "dependencies": {
     "typebox": "1.3.8"
@@ -62,9 +62,11 @@
   "overrides": {
     "openclaw@2026.10.5": {
       "npm": "11.21.2",
+      "ws": "8.23.1",
       "undici@8.11.2": "8.12.3",
       "zod@4.6.5": "4.6.7"
-    }
+    },
+    "minimatch@11.0.9": "11.0.10"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
