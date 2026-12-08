@@ -72,21 +72,24 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
     tool({
       name: "docwen_info",
       label: "Check DocWen",
-      description: "Check whether DocWen is ready to use and see which features it supports.",
+      description:
+        "Check the installed DocWen capabilities and the output formats accepted by docwen_convert.",
       parameters: Type.Object({}, { additionalProperties: false }),
       execute: execute("docwen_info"),
     }),
     tool({
       name: "docwen_inspect",
       label: "Inspect a file",
-      description: "Identify a file's format and the actions available for it, without changing the file.",
+      description:
+        "Identify a file's format without changing it. Use docwen_info to check conversion availability.",
       parameters: Type.Object({ file: pathValue() }, { additionalProperties: false }),
       execute: execute("docwen_inspect"),
     }),
     tool({
       name: "docwen_resources",
       label: "Browse formats and templates",
-      description: "List available formats, templates, optimizations, and heading-numbering schemes.",
+      description:
+        "List formats, templates, optimizations, and heading-numbering schemes. Use docwen_info to choose a callable conversion.",
       parameters: Type.Object(
         {
           kind: Type.Union([
@@ -124,8 +127,12 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         "Convert the supplied files and save all generated files together in the chosen output folder.",
       parameters: Type.Object(
         {
-          inputs: Type.Array(typedInputValue(), { minItems: 1 }),
-          to: Type.String({ minLength: 1 }),
+          inputs: Type.Array(typedInputValue(), {
+            minItems: 1,
+            description:
+              "Use the kinds and roles in the selected capability's input_shape, including resource for PDF or Excel when required.",
+          }),
+          to: Type.String({ minLength: 1, description: "Choose a conversion target from docwen_info." }),
           outputDir: outputDirectoryValue(),
           template: Type.Optional(templateIdValue()),
           optimization: Type.Optional(

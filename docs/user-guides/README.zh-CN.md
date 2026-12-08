@@ -47,6 +47,8 @@
 
 检查文件时，即使文件没有可识别的扩展名，DocWen 也能尝试从内容判断格式。要转换这类文件，请先保存一份副本，并使用与识别格式相符的扩展名，例如 Word 文档用 `.docx`。
 
+转换前让 OpenClaw 用 `docwen_info` 查看插件接受的目标格式，并找出当前 DocWen 中匹配的操作。`docwen_resources` 的格式目录用于查看 DocWen 能识别的格式。
+
 **Markdown 中的图片：** 将 Markdown 转为 Word 前，先通过 `docwen_info` 确认存在 `convert.markdown_source.to_docx` 能力。Markdown 作为 `source` 文档提交，每张引用图片都要单独作为 `linked_resource` 提交，并让 `logicalPath` 对应原文中的图片路径。物理文件须位于 Gateway 电脑；插件不会自动寻找相邻图片。只有所选能力明确提供对应选项时才添加 `keepImages`、`ocr` 或 `ocrLanguage`，普通嵌入图片不需要擅自添加这些参数。
 
 ## 工作方式

@@ -118,9 +118,8 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
     assert {"file_path", "content_sha256", "size_bytes"}.isdisjoint(inspected)
     formats = invoke(url, token, "docwen_resources", {"kind": "formats", "id": "docx"})
     assert formats["kind"] == "formats" and formats["resource"]["id"] == "docx"
-    routes = formats["resource"]["routes"]
-    assert any(route["target"] in {"md", "markdown"} for route in routes)
-    assert all("id" not in route for route in routes)
+    assert "routes" not in formats["resource"]
+    assert "md" in info["conversion_targets"] and "jpg" not in info["conversion_targets"]
     markdown = convert(url, token, docx, work / "markdown", "md")
     assert marker in markdown.read_text(encoding="utf-8-sig")
     assert source.read_bytes() == original

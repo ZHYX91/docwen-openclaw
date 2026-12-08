@@ -481,7 +481,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
       state: "available",
       options: ["template"],
     };
-    const resource = { id: "docx", category: "document", available: true, routes: [route] };
+    const resource = { id: "docx", category: "document", available: true };
     mocks.query.mockResolvedValue({
       result: {
         kind: "formats",

@@ -53,6 +53,14 @@ const TIFF_MEDIA_TYPE = "image/tiff";
 const JSON_MEDIA_TYPE = "application/json";
 const RESOLVED_DOCUMENT_MEDIA_TYPE = "application/vnd.docwen.resolved-document+json";
 const NUMBERING_EXPORT_PLAN_MEDIA_TYPE = "application/vnd.docwen.numbering-export-plan+json";
+const CONVERSION_TARGETS: Readonly<Record<string, string>> = {
+  md: MARKDOWN_MEDIA_TYPE,
+  markdown: MARKDOWN_MEDIA_TYPE,
+  docx: DOCX_MEDIA_TYPE,
+  xlsx: XLSX_MEDIA_TYPE,
+  csv: CSV_MEDIA_TYPE,
+  png: PNG_MEDIA_TYPE,
+};
 const INPUT_MEDIA_TYPES: Readonly<Record<string, string>> = {
   ".md": MARKDOWN_MEDIA_TYPE,
   ".markdown": MARKDOWN_MEDIA_TYPE,
@@ -277,6 +285,7 @@ async function info(
     server: initialize.server,
     health: health!,
     capabilities: capabilities!.capabilities,
+    conversion_targets: Object.keys(CONVERSION_TARGETS),
   };
 }
 
@@ -318,22 +327,16 @@ async function resources(
   }
   const resources = objectArray(result.resources, "resource/list.resources");
   if (result.kind === "templates") validateTemplateResources(resources, target);
-  const items = result.kind === "formats" ? resources.map(publicFormat) : resources;
+  const items =
+    result.kind === "formats"
+      ? resources.map((format) => publicFields(format, ["id", "category", "available"]))
+      : resources;
   const requestedId = optionalString(params, "id");
   if (!requestedId) return { kind: result.kind, resources: items };
   const resource = items.find((item) => item.id === requestedId);
   if (!resource)
     throw new DocWenMachineError("docwen_resource_not_found", `Unknown DocWen resource: ${requestedId}`);
   return { kind: result.kind, resource };
-}
-
-function publicFormat(format: JsonObject): JsonObject {
-  return {
-    ...publicFields(format, ["id", "category", "available"]),
-    routes: objectArray(format.routes, "format routes").map((route) =>
-      publicFields(route, ["source", "target", "operation", "action", "available", "state"], ["options"]),
-    ),
-  };
 }
 
 function publicFields(
@@ -1138,19 +1141,10 @@ function mediaTypeForInput(file: string, role: MachineInputRole): string {
 }
 
 function targetMediaType(target: string): string {
-  const mediaTypes: Record<string, string> = {
-    md: MARKDOWN_MEDIA_TYPE,
-    markdown: MARKDOWN_MEDIA_TYPE,
-    docx: DOCX_MEDIA_TYPE,
-    xlsx: XLSX_MEDIA_TYPE,
-    csv: CSV_MEDIA_TYPE,
-    png: PNG_MEDIA_TYPE,
-  };
   const normalized = target.toLowerCase().replace(/^\./u, "");
-  const mediaType = mediaTypes[normalized];
-  if (!mediaType)
+  if (!Object.hasOwn(CONVERSION_TARGETS, normalized))
     throw new DocWenMachineError("docwen_target_unsupported", `Unsupported conversion target: ${target}`);
-  return mediaType;
+  return CONVERSION_TARGETS[normalized]!;
 }
 
 function parsePageSelection(value: string): number[] {
