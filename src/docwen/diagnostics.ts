@@ -98,6 +98,20 @@ const REMOTE_ACTIONS: Record<string, string> = {
   timeout: "review_timeout",
   resource_exhausted: "review_limits",
 };
+const REMOTE_FAILURES = new Map([
+  [
+    "docwen_machine_remote:PDF-SPLIT-INVALID-INPUT",
+    { code: "docwen_pdf_split_invalid_pages", category: "invalid_request", action: "check_pdf_pages" },
+  ],
+  [
+    "docwen_machine_remote:PDF-SPLIT-UNSUPPORTED-SHARED-FIELDS",
+    {
+      code: "docwen_pdf_split_shared_form_fields",
+      category: "unsupported",
+      action: "choose_pdf_without_shared_fields",
+    },
+  ],
+]);
 const WARNING_CODES = new Set(["staging_cleanup_failed", "lock_cleanup_failed"]);
 const PROCESS_CLEANUP_REASONS = new Set([
   "windows_wrapper_kill_failed",
@@ -135,6 +149,7 @@ export function diagnosticSummary({
       ? LOCAL_FAILURES[candidate]
       : undefined;
   const remote = typeof candidate === "string" && candidate.startsWith("docwen_machine_remote:");
+  const remoteFailure = candidate === undefined ? undefined : REMOTE_FAILURES.get(candidate);
   const reportedCategory = remote ? member(machineError?.details.category, REMOTE_CATEGORIES) : undefined;
   const systemCandidate =
     machineError?.details.system_code ??
@@ -145,7 +160,11 @@ export function diagnosticSummary({
       : undefined;
   const cancelled = error instanceof Error && error.name === "AbortError";
   const category =
-    reportedCategory ?? system?.category ?? local?.category ?? (cancelled ? "cancelled" : "unknown");
+    remoteFailure?.category ??
+    reportedCategory ??
+    system?.category ??
+    local?.category ??
+    (cancelled ? "cancelled" : "unknown");
   const summary: JsonObject = {
     schema: "docwen.openclaw-diagnostic.v1",
     outcome: error !== undefined ? "failed" : warnings.length ? "warning" : "success",
@@ -159,6 +178,7 @@ export function diagnosticSummary({
       error !== undefined
         ? (system?.action ??
           local?.action ??
+          remoteFailure?.action ??
           (reportedCategory ? REMOTE_ACTIONS[reportedCategory] : undefined) ??
           "review_failure")
         : warnings.length
@@ -173,7 +193,9 @@ export function diagnosticSummary({
         reason: member(cleanup.reason, PROCESS_CLEANUP_REASONS) ?? "unknown",
       };
     }
-    summary.error_code = local ? candidate : remote ? "remote_error" : cancelled ? "cancelled" : "unknown";
+    summary.error_code =
+      remoteFailure?.code ??
+      (local ? candidate : remote ? "remote_error" : cancelled ? "cancelled" : "unknown");
     summary.error_category = category;
     if (system) summary.system_code = systemCandidate;
     if (remote && typeof machineError?.details.retryable === "boolean") {

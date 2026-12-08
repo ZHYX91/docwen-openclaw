@@ -75,6 +75,26 @@ def await_gateway(gateway, url):
     raise TimeoutError("Gateway startup timed out")
 
 
+def write_two_page_pdf(path):
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << >> >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 600] /Resources << >> >>",
+    ]
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for index, obj in enumerate(objects, 1):
+        offsets.append(len(pdf))
+        pdf.extend(f"{index} 0 obj\n{obj}\nendobj\n".encode("ascii"))
+    xref = len(pdf)
+    pdf.extend(b"xref\n0 5\n0000000000 65535 f \n")
+    for offset in offsets:
+        pdf.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    pdf.extend(f"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode("ascii"))
+    path.write_bytes(pdf)
+
+
 def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
     info = invoke(url, token, "docwen_info", {})
     assert info["server"]["version"] == core_version
@@ -141,6 +161,17 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
     assert not conflict.get("output")
     assert numbered.read_bytes() == numbered_bytes and numbering_source.read_bytes() == numbering_original
     outputs["numberingConflict"] = conflict["error"]["code"]
+
+    pdf = work / "two-pages.pdf"
+    write_two_page_pdf(pdf)
+    rejected_split = work / "split-all-pages"
+    split_failure = invoke(url, token, "docwen_split_pdf", {
+        "file": str(pdf), "pages": "1-2", "outputDir": str(rejected_split),
+    }, expect_failure=True)
+    assert split_failure["error"]["code"] == "docwen_pdf_split_invalid_pages", split_failure
+    assert split_failure["diagnostic_summary"]["recovery_action"] == "check_pdf_pages"
+    assert split_failure["publication"]["state"] == "not_published" and not rejected_split.exists()
+    outputs["pdfSplit"] = split_failure["error"]["code"]
     original_docx = docx.read_bytes()
     (work / "conversation-input.docx").write_bytes(original_docx)
     if capabilities.get("validate.docx", {}).get("availability") == "available":
@@ -441,6 +472,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
             "tools": {"toolSearch": False, "allow": [
                 "docwen_info", "docwen_convert", "docwen_validate_docx",
                 "docwen_validate_markdown", "docwen_number_markdown", "docwen_inspect", "docwen_resources",
+                "docwen_split_pdf",
             ]},
         }), encoding="utf-8")
         env = {

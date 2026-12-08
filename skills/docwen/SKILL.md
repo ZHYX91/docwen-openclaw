@@ -55,6 +55,8 @@ When the user needs to preview, copy or share diagnostics, show only the returne
 
 Use `diagnostic_summary.recovery_action` to explain the next step. Reprepare a changed source before a new attempt and invalidate old report locations or repairs. Review a changed destination, choose another output directory for an existing target, inspect missing dependencies, or wait for an active writer as applicable. These actions and the producer's `reported_retryable` flag do not authorize automatic writes, overwrites or deletion. A read failure has no output publication and returns a structured failed result.
 
+For `check_pdf_pages`, check the page range and leave at least one page unselected. For `choose_pdf_without_shared_fields`, explain that this document has form fields shared across pages and DocWen cannot split it safely.
+
 ## Artifact semantics
 
 The Bundle's `document`, `fragment`, and `resource` kinds and its relations describe output semantics. They do not authorize another product's page, node, or workspace structure. Preserve the complete committed Bundle directory unless the user explicitly requests a later import or cleanup operation. Use the returned output paths to locate the committed files.

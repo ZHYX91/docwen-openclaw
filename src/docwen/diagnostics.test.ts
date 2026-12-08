@@ -71,6 +71,30 @@ describe("shareable diagnostic snapshot", () => {
     expect(diagnosticSummary({ outputCount: 2_000_000 }).output_count).toBe(1_000_000);
   });
 
+  it.each([
+    ["PDF-SPLIT-INVALID-INPUT", "docwen_pdf_split_invalid_pages", "invalid_request", "check_pdf_pages"],
+    [
+      "PDF-SPLIT-UNSUPPORTED-SHARED-FIELDS",
+      "docwen_pdf_split_shared_form_fields",
+      "unsupported",
+      "choose_pdf_without_shared_fields",
+    ],
+  ])("maps the known %s failure to an actionable public result", (code, publicCode, category, action) => {
+    const summary = diagnosticSummary({
+      error: new DocWenMachineError(`docwen_machine_remote:${code}`, "private PDF path", {
+        retryable: false,
+      }),
+      publication: newPublication(),
+    });
+    expect(summary).toMatchObject({
+      error_code: publicCode,
+      error_category: category,
+      recovery_action: action,
+      publication_state: "not_published",
+    });
+    expect(JSON.stringify(summary)).not.toContain("private PDF path");
+  });
+
   it("preserves system failure facts through nested output wrappers without exporting the raw error", () => {
     const publication = newPublication();
     const error = Object.assign(new Error("secret filename and body"), { code: "ENOSPC", path: "secret" });
