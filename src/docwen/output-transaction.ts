@@ -91,7 +91,10 @@ export async function atomicCommitBundle(
           createReadStream(artifact.absolutePath),
           createWriteStream(target, { flags: "wx", mode: mode & 0o777 }),
           { signal: options.signal },
-        );
+        ).catch((error: unknown) => {
+          options.signal?.throwIfAborted();
+          throw error;
+        });
         await assertCopiedArtifact(target, artifact.size_bytes, artifact.sha256, options.signal);
       }
       await options.beforeSwap?.();

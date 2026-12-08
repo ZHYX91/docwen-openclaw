@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { DocWenMachineError } from "./machine-client.js";
 import { atomicCommitBundle, preflightOutputDirectory } from "./output-transaction.js";
 import { oneArtifactBundle } from "./test-fixtures.js";
 import type * as PublishPathModule from "./publish-path.js";
@@ -70,7 +71,13 @@ async function input() {
 }
 
 describe("uncertain filesystem results", () => {
-  it("aborts a stalled staging copy and cleans the unpublished candidate", async () => {
+  it.each([
+    ["docwen_machine_cancelled", undefined],
+    [
+      "docwen_machine_timeout",
+      new DocWenMachineError("docwen_machine_timeout", "DocWen operation timed out.", { timeoutMs: 250 }),
+    ],
+  ])("preserves %s when aborting and cleaning a stalled staging copy", async (code, reason) => {
     const { root, destination, bundle } = await input();
     const controller = new AbortController();
     const stream = new PassThrough();
@@ -83,10 +90,10 @@ describe("uncertain filesystem results", () => {
     });
     const result = expect(
       atomicCommitBundle(bundle, destination, { signal: controller.signal }),
-    ).rejects.toMatchObject({ publication: { state: "not_published" } });
+    ).rejects.toMatchObject({ code, publication: { state: "not_published" } });
     await started;
     stream.write("n");
-    controller.abort();
+    controller.abort(reason);
     await result;
     expect(stream.destroyed).toBe(true);
     expect(await readdir(root)).toEqual(["staging-failure"]);
