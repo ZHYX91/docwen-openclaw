@@ -1,6 +1,7 @@
-import { constants as fsConstants } from "node:fs";
-import { copyFile, lstat, mkdir, mkdtemp } from "node:fs/promises";
+import { createReadStream, createWriteStream } from "node:fs";
+import { lstat, mkdir, mkdtemp, stat } from "node:fs/promises";
 import * as path from "node:path";
+import { pipeline } from "node:stream/promises";
 
 import { DocWenMachineError, type ValidatedArtifactBundle } from "./machine-client.js";
 import { assertCopiedArtifact } from "./file-integrity.js";
@@ -85,7 +86,12 @@ export async function atomicCommitBundle(
         options.signal?.throwIfAborted();
         const target = path.join(candidate, ...paths[index]!.split("/"));
         await mkdir(path.dirname(target), { recursive: true });
-        await copyFile(artifact.absolutePath, target, fsConstants.COPYFILE_EXCL);
+        const { mode } = await stat(artifact.absolutePath);
+        await pipeline(
+          createReadStream(artifact.absolutePath),
+          createWriteStream(target, { flags: "wx", mode: mode & 0o777 }),
+          { signal: options.signal },
+        );
         await assertCopiedArtifact(target, artifact.size_bytes, artifact.sha256, options.signal);
       }
       await options.beforeSwap?.();

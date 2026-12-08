@@ -22,6 +22,7 @@ import type * as MachineClientModule from "./machine-client.js";
 import type * as OutputTransactionModule from "./output-transaction.js";
 import * as publisher from "./publish-path.js";
 import peerBundle from "../../contracts/docwen/fixtures/valid/artifact-bundle.pdf-split.json" with { type: "json" };
+import imageBundle from "../../contracts/docwen/fixtures/valid/artifact-bundle.image-md.json" with { type: "json" };
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -73,6 +74,12 @@ vi.mock("./output-transaction.js", async (original) => {
 });
 
 const roots: string[] = [];
+const disabledProofreading = {
+  enableSymbolPairing: false,
+  enableSymbolCorrection: false,
+  enableTyposRule: false,
+  enableSensitiveWord: false,
+};
 const capability = {
   capability_id: "transform.markdown.heading_numbering",
   operation: "transform",
@@ -86,6 +93,17 @@ const capability = {
   availability: "available",
   dependencies: [],
   limitations: [],
+};
+const wordMediaType = sourceWord.result.capabilities[0]!.output_media_types[0]!;
+const validateDocxCapability = {
+  ...capability,
+  capability_id: "validate.docx",
+  operation: "validate",
+  input_shape: {
+    ...capability.input_shape,
+    slots: [{ ...capability.input_shape.slots[0], media_types: [wordMediaType] }],
+  },
+  output_media_types: [wordMediaType],
 };
 beforeEach(() => {
   mocks.hooks = {};
@@ -139,12 +157,40 @@ async function input() {
   return realpath(file);
 }
 
+function returnBundle(source: typeof peerBundle | typeof imageBundle) {
+  let staging = "";
+  mocks.task.mockImplementationOnce(async ({ request }): Promise<MachineTaskCompleted> => {
+    staging = request.output.staging_root.path;
+    for (const artifact of source.artifacts) {
+      const target = path.join(staging, artifact.locator);
+      const bytes = Buffer.from(artifact.artifact_id);
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, bytes);
+      artifact.sha256 = createHash("sha256").update(bytes).digest("hex");
+      artifact.size_bytes = bytes.length;
+    }
+    return {
+      taskId: source.task_id,
+      plan: { capability_id: request.capability_id },
+      diagnostics: [],
+      metrics: {},
+      progress: [],
+      bundle: await validateArtifactBundle(source, staging, source.task_id),
+    };
+  });
+  return () => readdir(staging);
+}
+
 describe("reading the completed Markdown validation report", () => {
   function returnReport(verified: Buffer, stored: Buffer = verified, afterWrite?: () => Promise<void>) {
     const originalTask = mocks.task.getMockImplementation()!;
     let staging = "";
     mocks.query.mockResolvedValue({
-      result: { capabilities: [{ ...capability, capability_id: "validate.markdown" }] },
+      result: {
+        capabilities: [
+          { ...capability, capability_id: "validate.markdown", output_media_types: ["application/json"] },
+        ],
+      },
     });
     mocks.task.mockImplementationOnce(async (options) => {
       const task: MachineTaskCompleted = await originalTask(options);
@@ -152,6 +198,8 @@ describe("reading the completed Markdown validation report", () => {
       report.size_bytes = verified.length;
       report.sha256 = createHash("sha256").update(verified).digest("hex");
       report.media_type = "application/json";
+      report.kind = "resource";
+      task.bundle.entries[0]!.role = "supplementary";
       staging = path.dirname(report.absolutePath);
       await writeFile(report.absolutePath, stored);
       await afterWrite?.();
@@ -185,7 +233,12 @@ describe("reading the completed Markdown validation report", () => {
         controller.signal,
       );
       if (mode === "unchanged")
-        expect(result).toMatchObject({ status: "success", diagnostic_summary: { diagnostic_count: 0 } });
+        expect(result).toMatchObject({
+          status: "success",
+          checks_enabled: validReport.checks_enabled,
+          issue_counts: { typo: 0, symbol_correct: 0, symbol_pair: 0, sensitive: 0 },
+          diagnostic_summary: { diagnostic_count: 0 },
+        });
       else {
         const code =
           mode === "cancelled"
@@ -200,6 +253,39 @@ describe("reading the completed Markdown validation report", () => {
       expect(await readFile(file, "utf8")).toBe("");
     },
   );
+
+  it("reports that Markdown checks were skipped when the effective rules are all disabled", async () => {
+    const file = await input();
+    await writeFile(file, "");
+    const checksEnabled = {
+      symbol_pairing: false,
+      symbol_correction: false,
+      typos_rule: false,
+      sensitive_word: false,
+    };
+    const report = { ...validReport, file, checks_enabled: checksEnabled };
+    const listStaging = returnReport(Buffer.from(JSON.stringify(report)));
+    const result = await executeDocWenTool("docwen_validate_markdown", { file }, {});
+    expect(result).toMatchObject({
+      status: "warning",
+      checks_enabled: checksEnabled,
+      issue_counts: { typo: 0, symbol_correct: 0, symbol_pair: 0, sensitive: 0 },
+      diagnostic_summary: {
+        outcome: "warning",
+        publication_state: "not_applicable",
+        diagnostic_count: 0,
+        quality_warning_codes: ["markdown_proofread_skipped"],
+        quality_warning_count: 1,
+        recovery_action: "enable_proofreading_rules",
+      },
+    });
+    expect(result).not.toHaveProperty("publication");
+    expect(result).not.toHaveProperty("output");
+    expect(result).not.toHaveProperty("report");
+    expect(JSON.stringify(result)).not.toContain(file);
+    await expect(listStaging()).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(file, "utf8")).toBe("");
+  });
 
   const fullwidthDigit = {
     matched_text: "１",
@@ -276,6 +362,80 @@ describe("reading the completed Markdown validation report", () => {
 });
 
 describe("write tool publication results", () => {
+  it("rejects a valid Markdown bundle for the validate.docx capability before publication", async () => {
+    const folder = path.dirname(await input());
+    const file = path.join(folder, "source.docx");
+    const outputDir = path.join(folder, "result");
+    await writeFile(file, "Word source fixture");
+    mocks.query.mockResolvedValue({ result: { capabilities: [validateDocxCapability] } });
+    const originalTask = mocks.task.getMockImplementation()!;
+    let staging = "";
+    mocks.task.mockImplementationOnce(async (options) => {
+      const task: MachineTaskCompleted = await originalTask(options);
+      const { absolutePath, ...artifact } = task.bundle.artifacts[0]!;
+      staging = path.dirname(absolutePath);
+      task.plan.capability_id = options.request.capability_id;
+      task.bundle = await validateArtifactBundle(
+        { ...task.bundle, artifacts: [artifact] },
+        staging,
+        task.taskId,
+      );
+      return task;
+    });
+    const result = await executeDocWenTool("docwen_validate_docx", { file, outputDir }, {});
+    expect(result).toMatchObject({
+      status: "failed",
+      publication: { state: "not_published" },
+      error: { code: "docwen_machine_integrity_error" },
+    });
+    expect(result).not.toHaveProperty("output");
+    await expect(readdir(outputDir)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readdir(staging)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(file, "utf8")).resolves.toBe("Word source fixture");
+  });
+
+  it.each([true, false])(
+    "does not publish a Word copy when all rules are off (explicit: %s)",
+    async (explicit) => {
+      const folder = path.dirname(await input());
+      const file = path.join(folder, "source.docx");
+      const outputDir = path.join(folder, "result");
+      await writeFile(file, "Word source fixture");
+      mocks.query.mockResolvedValue({
+        result: { capabilities: [validateDocxCapability] },
+      });
+      let staging = "";
+      mocks.task.mockImplementationOnce(async ({ request }) => {
+        staging = request.output.staging_root.path;
+        throw new DocWenMachineError("docwen_machine_remote:proofread_no_rules_enabled", file, {
+          category: "invalid_request",
+        });
+      });
+
+      const result = await executeDocWenTool(
+        "docwen_validate_docx",
+        {
+          file,
+          outputDir,
+          ...(explicit ? disabledProofreading : {}),
+        },
+        {},
+      );
+      expect(result).toMatchObject({
+        status: "failed",
+        publication: { state: "not_published", retry: "review_before_retry" },
+        error: { code: "docwen_proofread_no_rules_enabled" },
+        diagnostic_summary: { outcome: "failed", recovery_action: "enable_proofreading_rules" },
+      });
+      expect(result).not.toHaveProperty("output");
+      expect(JSON.stringify(result)).not.toContain(file);
+      await expect(readdir(outputDir)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await readFile(file, "utf8")).toBe("Word source fixture");
+      expect(mocks.task).toHaveBeenCalledTimes(explicit ? 0 : 1);
+      if (staging) await expect(readdir(staging)).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
+
   it("refuses an existing output directory before running Core", async () => {
     const file = await input();
     const outputDir = path.dirname(file);
@@ -506,42 +666,96 @@ describe("write tool publication results", () => {
     await expect(readdir(outputDir)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("publishes both PDF peers when Core designates no preferred entry", async () => {
-    const directory = path.dirname(await input());
-    const file = path.join(directory, "source.pdf");
-    const outputDir = path.join(directory, "split");
-    await writeFile(file, "original");
-    mocks.query.mockResolvedValue({ result: { capabilities: [splitCapability] } });
-    mocks.task.mockImplementationOnce(async ({ request }) => {
+  it.each([true, false])(
+    "checks both PDF peers without a preferred entry (matching: %s)",
+    async (matching) => {
+      const directory = path.dirname(await input());
+      const file = path.join(directory, "source.pdf");
+      const outputDir = path.join(directory, "split");
+      await writeFile(file, "original");
+      mocks.query.mockResolvedValue({ result: { capabilities: [splitCapability] } });
       const source = structuredClone(peerBundle);
-      const staging = request.output.staging_root.path;
-      for (const artifact of source.artifacts) {
-        const target = path.join(staging, artifact.locator);
-        const bytes = Buffer.from(artifact.artifact_id);
-        await mkdir(path.dirname(target), { recursive: true });
-        await writeFile(target, bytes);
-        artifact.sha256 = createHash("sha256").update(bytes).digest("hex");
-        artifact.size_bytes = bytes.length;
+      if (!matching) source.artifacts[1]!.media_type = "text/markdown";
+      const listStaging = returnBundle(source);
+      const result = await executeDocWenTool("docwen_split_pdf", { file, pages: "1,2", outputDir }, {});
+      await expect(listStaging()).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await readFile(file, "utf8")).toBe("original");
+      if (!matching) {
+        expect(result).toMatchObject({
+          status: "failed",
+          error: { code: "docwen_machine_integrity_error" },
+          publication: { state: "not_published" },
+        });
+        await expect(readdir(outputDir)).rejects.toMatchObject({ code: "ENOENT" });
+        return;
       }
-      return {
-        taskId: source.task_id,
-        plan: { capability_id: request.capability_id },
-        diagnostics: [],
-        metrics: {},
-        progress: [],
-        bundle: await validateArtifactBundle(source, staging, source.task_id),
-      };
+      const outputs = peerBundle.artifacts.map((artifact) => path.join(outputDir, artifact.logical_path));
+      expect(result).toMatchObject({
+        status: "success",
+        output: { preferred_artifact: null, artifacts: outputs },
+      });
+      expect(await Promise.all(outputs.map((output) => readFile(output, "utf8")))).toEqual(
+        peerBundle.artifacts.map((artifact) => artifact.artifact_id),
+      );
+    },
+  );
+
+  it("publishes linked images and supplementary audit resources with the requested Markdown", async () => {
+    const directory = path.dirname(await input());
+    const file = path.join(directory, "source.png");
+    const outputDir = path.join(directory, "converted");
+    await writeFile(file, "image input");
+    const conversionCapability = {
+      ...capability,
+      capability_id: "convert.png.to_ocr_markdown",
+      operation: "convert",
+      input_shape: {
+        ...capability.input_shape,
+        slots: [{ ...capability.input_shape.slots[0], kind: "resource", media_types: ["image/png"] }],
+      },
+      output_shape: {
+        cardinality: "many",
+        artifact_kinds: ["document", "fragment", "resource"],
+        relation_types: ["fragment_of", "resource_of", "derived_from"],
+        atomic_bundle: true,
+      },
+    };
+    mocks.query.mockResolvedValue({ result: { capabilities: [conversionCapability] } });
+    const source = structuredClone(imageBundle);
+    source.artifacts.push({
+      artifact_id: "resource.audit",
+      kind: "resource",
+      locator: "audit.json",
+      logical_path: "audit.json",
+      suggested_name: "audit.json",
+      media_type: "application/json",
+      sha256: "",
+      size_bytes: 0,
     });
-    const result = await executeDocWenTool("docwen_split_pdf", { file, pages: "1,2", outputDir }, {});
-    const outputs = peerBundle.artifacts.map((artifact) => path.join(outputDir, artifact.logical_path));
+    source.entries.push({
+      artifact_id: "resource.audit",
+      role: "supplementary",
+      ordinal: 1,
+      preferred: false,
+    });
+    returnBundle(source);
+    const result = await executeDocWenTool(
+      "docwen_convert",
+      {
+        inputs: [{ file, kind: "resource", role: "source", logicalPath: "source.png" }],
+        to: "md",
+        outputDir,
+      },
+      {},
+    );
+    const outputs = source.artifacts.map((artifact) => path.join(outputDir, artifact.logical_path));
     expect(result).toMatchObject({
       status: "success",
-      output: { preferred_artifact: null, artifacts: outputs },
+      output: { preferred_artifact: outputs[0], artifacts: outputs },
     });
     expect(await Promise.all(outputs.map((output) => readFile(output, "utf8")))).toEqual(
-      peerBundle.artifacts.map((artifact) => artifact.artifact_id),
+      source.artifacts.map((artifact) => artifact.artifact_id),
     );
-    expect(await readFile(file, "utf8")).toBe("original");
   });
 
   it("honors cancellation immediately before publishing a new output and releases staging", async () => {
@@ -641,12 +855,7 @@ describe("write tool publication results", () => {
           inputs: [{ file, kind: "document", role: "source", logicalPath: "source.md" }],
           to: "docx",
           outputDir,
-          proofread: {
-            enableSymbolPairing: false,
-            enableSymbolCorrection: false,
-            enableTyposRule: false,
-            enableSensitiveWord: false,
-          },
+          proofread: disabledProofreading,
         },
         {},
       );

@@ -17,6 +17,7 @@ register("invalid_request", "check_inputs", [
   "docwen_number_remove_rejects_scheme",
 ]);
 register("invalid_request", "check_pdf_pages", ["docwen_invalid_pages"]);
+register("invalid_request", "enable_proofreading_rules", ["docwen_proofread_no_rules_enabled"]);
 register("unsupported", "check_capabilities", [
   "docwen_capability_ambiguous",
   "docwen_capability_input_unsupported",
@@ -101,6 +102,14 @@ const REMOTE_ACTIONS: Record<string, string> = {
 };
 const REMOTE_FAILURES = new Map([
   [
+    "docwen_machine_remote:proofread_no_rules_enabled",
+    {
+      code: "docwen_proofread_no_rules_enabled",
+      category: "invalid_request",
+      action: "enable_proofreading_rules",
+    },
+  ],
+  [
     "docwen_machine_remote:capability_unavailable",
     { code: "docwen_capability_unavailable", category: "unavailable", action: "check_dependencies" },
   ],
@@ -157,6 +166,7 @@ export function diagnosticSummary({
   outputCount = 0,
   completedDiagnostics = [],
   diagnosticCount = completedDiagnostics.length,
+  markdownChecksSkipped = false,
 }: {
   error?: unknown;
   publication?: Publication;
@@ -164,6 +174,7 @@ export function diagnosticSummary({
   outputCount?: number;
   diagnosticCount?: number;
   completedDiagnostics?: readonly JsonObject[];
+  markdownChecksSkipped?: boolean;
 } = {}): JsonObject {
   const machineError = error instanceof DocWenMachineError ? error : undefined;
   const candidate = machineError?.code;
@@ -261,6 +272,11 @@ export function diagnosticSummary({
     summary.outcome = "unconfirmed";
     summary.retry = "do_not_retry";
     summary.recovery_action = "review_recovery_paths";
+  } else if (!publication && error === undefined && markdownChecksSkipped) {
+    summary.outcome = "warning";
+    summary.quality_warning_count = 1;
+    summary.quality_warning_codes = ["markdown_proofread_skipped"];
+    if (!warnings.length) summary.recovery_action = "enable_proofreading_rules";
   }
   return summary;
 }

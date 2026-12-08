@@ -135,9 +135,24 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
     markdown_check = invoke(url, token, "docwen_validate_markdown", {"file": str(source), **rules})
     assert markdown_check["issue_counts"] == {"typo": 0, "symbol_correct": 1, "symbol_pair": 0, "sensitive": 0}
     assert markdown_check["diagnostic_summary"]["diagnostic_count"] == 1
+    assert markdown_check["checks_enabled"] == {
+        "symbol_pairing": False, "symbol_correction": True, "typos_rule": False, "sensitive_word": False,
+    }
     assert {"report", "issues", "output"}.isdisjoint(markdown_check)
     assert source.read_bytes() == original
     outputs["markdownCheck"] = markdown_check["issue_counts"]
+
+    disabled_rules = dict.fromkeys(rules, False)
+    skipped = invoke(url, token, "docwen_validate_markdown", {"file": str(source), **disabled_rules})
+    assert skipped["status"] == "warning"
+    assert skipped["checks_enabled"] == dict.fromkeys(markdown_check["checks_enabled"], False)
+    assert skipped["issue_counts"] == dict.fromkeys(markdown_check["issue_counts"], 0)
+    assert {"report", "issues", "output", "publication"}.isdisjoint(skipped)
+    summary = skipped["diagnostic_summary"]
+    assert summary["quality_warning_codes"] == ["markdown_proofread_skipped"]
+    assert summary["quality_warning_count"] == 1 and summary["recovery_action"] == "enable_proofreading_rules"
+    assert source.read_bytes() == original
+    outputs["markdownCheckSkipped"] = summary["quality_warning_codes"]
 
     numbering_destination = work / "numbered-markdown"
     numbering_source = work / "heading-numbering-input.md"
@@ -184,6 +199,16 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
         assert_proofread_copy(checked)
         assert docx.read_bytes() == original_docx
         files.append(("checkedDocx", checked))
+
+        destination = work / "unchecked-word"
+        rejected = invoke(url, token, "docwen_validate_docx", {
+            "file": str(docx), "outputDir": str(destination), **disabled_rules,
+        }, expect_failure=True)
+        assert rejected["error"]["code"] == "docwen_proofread_no_rules_enabled"
+        assert rejected["diagnostic_summary"]["recovery_action"] == "enable_proofreading_rules"
+        assert rejected["publication"]["state"] == "not_published" and not destination.exists()
+        assert "output" not in rejected and docx.read_bytes() == original_docx
+        outputs["wordCheckRejected"] = rejected["error"]["code"]
     source_word = capabilities.get("convert.markdown_source.to_docx", {})
     if "proofread" in source_word.get("options_schema", {}).get("properties", {}):
         destination = work / "checked-export"
@@ -200,7 +225,7 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
         destination = work / "unchecked-export"
         result = invoke(url, token, "docwen_convert", {
             "inputs": [{"file": str(source), "kind": "document", "role": "source", "logicalPath": source.name}],
-            "to": "docx", "outputDir": str(destination), "proofread": dict.fromkeys(rules, False),
+            "to": "docx", "outputDir": str(destination), "proofread": disabled_rules,
         })
         assert result["status"] == "warning", result
         assert result["publication"] == {"state": "published", "retry": "do_not_retry"}

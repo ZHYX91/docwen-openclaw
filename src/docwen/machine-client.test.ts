@@ -195,6 +195,7 @@ class FakeChild extends EventEmitter {
           atomic_bundle: true,
         },
         limitations: [],
+        requires_confirmation: serverState.behavior === "plan_requires_confirmation",
       });
       return;
     }
@@ -521,6 +522,19 @@ describe("DocWen Machine Protocol client", () => {
       expect(serverState.executeSeen).toBe(false);
     },
   );
+
+  it("declines a plan requiring confirmation before sending task/execute", async () => {
+    serverState.behavior = "plan_requires_confirmation";
+    const invocation = await taskInvocation();
+    await expect(runDocWenMachineTask(invocation.options)).rejects.toMatchObject({
+      code: "docwen_machine_protocol_error",
+      message: "DocWen task requires confirmation before execution.",
+    });
+    expect(serverState.requests.map((request) => request.method)).toEqual(["initialize", "task/plan"]);
+    expect(serverState.executeSeen).toBe(false);
+    expect(await readdir(invocation.options.request.output.staging_root.path)).toEqual([]);
+    expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
+  });
 
   it.each(["cancel", "reject"])("does not plan a task when preparation ends with %s", async (reason) => {
     const controller = new AbortController();

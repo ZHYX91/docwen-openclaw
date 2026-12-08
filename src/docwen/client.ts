@@ -196,16 +196,24 @@ async function executeTool(
       return validateMarkdown(binaryPath, params, config, signal);
     case "docwen_convert":
       return convert(binaryPath, params, config, signal);
-    case "docwen_validate_docx":
+    case "docwen_validate_docx": {
+      const options = proofreadingOptions(params);
+      if (Object.values(PROOFREADING_OPTIONS).every((rule) => options[rule] === false)) {
+        throw new DocWenMachineError(
+          "docwen_proofread_no_rules_enabled",
+          "Enable at least one proofreading rule for Word documents.",
+        );
+      }
       return persistentTask(
         binaryPath,
         "validate.docx",
         [sourceInput(requiredString(params, "file"))],
-        proofreadingOptions(params),
+        options,
         params,
         config,
         signal,
       );
+    }
     case "docwen_number_markdown":
       return numberMarkdown(binaryPath, params, config, signal);
     case "docwen_merge_pdfs":
@@ -492,6 +500,14 @@ async function validateMarkdown(
         "The proofreading report describes a different Markdown input.",
       );
     }
+    // The v2 report schema requires these four boolean fields.
+    const checks = report.checks_enabled as Record<string, boolean>;
+    const checksEnabled = {
+      symbol_pairing: checks.symbol_pairing,
+      symbol_correction: checks.symbol_correction,
+      typos_rule: checks.typos_rule,
+      sensitive_word: checks.sensitive_word,
+    };
     const issueCounts = { typo: 0, symbol_correct: 0, symbol_pair: 0, sensitive: 0 };
     const issues = objectArray(report.issues, "proofreading issues");
     for (const issue of issues) {
@@ -501,12 +517,18 @@ async function validateMarkdown(
       }
     }
     await cleanupPublicationPath(execution.temporaryRoot, cleanup);
+    const summary = diagnosticSummary({
+      diagnosticCount: issues.length,
+      warnings: cleanup.warnings,
+      markdownChecksSkipped: !Object.values(checksEnabled).some(Boolean),
+    });
     return {
-      status: cleanup.warnings.length ? "warning" : "success",
+      status: summary.outcome,
       capability_id: "validate.markdown",
+      checks_enabled: checksEnabled,
       issue_counts: issueCounts,
       ...cleanupResult(cleanup.warnings),
-      diagnostic_summary: diagnosticSummary({ diagnosticCount: issues.length, warnings: cleanup.warnings }),
+      diagnostic_summary: summary,
     };
   } catch (error) {
     await cleanupPublicationPath(execution.temporaryRoot, cleanup);
@@ -775,6 +797,7 @@ async function executeTask(
     const stagingRoot = path.join(temporaryIdentity.canonicalPath, "output");
     await mkdir(stagingRoot);
     signal?.throwIfAborted();
+    let outputMediaTypes: readonly string[] = [];
     const completed = await runDocWenMachineTask({
       binaryPath,
       timeoutMs: config.writeTimeoutMs ?? 600_000,
@@ -813,6 +836,7 @@ async function executeTask(
         if (config.language && config.language !== "auto") {
           setSupportedOption(capability, taskOptions, ["locale"], config.language, "language", false);
         }
+        outputMediaTypes = capability.output_media_types;
         return {
           capability_id: capability.capability_id,
           inputs,
@@ -824,6 +848,27 @@ async function executeTask(
         };
       },
     });
+    const { artifacts, entries } = completed.bundle;
+    const artifactsById = new Map(artifacts.map((artifact) => [artifact.artifact_id, artifact]));
+    const deliverables = entries
+      .map((entry) => ({
+        entry,
+        artifact: typeof entry.artifact_id === "string" ? artifactsById.get(entry.artifact_id) : undefined,
+      }))
+      // Core may include explicit audit resources alongside the requested outputs.
+      .filter(
+        ({ entry, artifact }) =>
+          entry.preferred === true || entry.role !== "supplementary" || artifact?.kind !== "resource",
+      );
+    if (
+      deliverables.length === 0 ||
+      deliverables.some(({ artifact }) => !artifact || !outputMediaTypes.includes(artifact.media_type))
+    ) {
+      throw new DocWenMachineError(
+        "docwen_machine_integrity_error",
+        "Artifact Bundle output media types do not match the selected capability.",
+      );
+    }
     return { completed, temporaryRoot: temporaryIdentity, inputs };
   } catch (error) {
     const publication = newPublication();

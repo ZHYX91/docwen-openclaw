@@ -1,6 +1,8 @@
+import type * as FileSystem from "node:fs";
 import { lstat, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { atomicCommitBundle, preflightOutputDirectory } from "./output-transaction.js";
 import { oneArtifactBundle } from "./test-fixtures.js";
@@ -8,6 +10,18 @@ import type * as PublishPathModule from "./publish-path.js";
 import type * as OutputLockModule from "./output-lock.js";
 
 const injected = vi.hoisted(() => ({ mode: "probe" as "probe" | "commit" | "lost_lock", calls: 0 }));
+const copy = vi.hoisted(() => ({
+  heldPath: "",
+  hold: undefined as (() => PassThrough) | undefined,
+}));
+vi.mock("node:fs", async (original) => {
+  const actual = await original<typeof FileSystem>();
+  return {
+    ...actual,
+    createReadStream: (...args: Parameters<typeof actual.createReadStream>) =>
+      args[0] === copy.heldPath && copy.hold ? copy.hold() : actual.createReadStream(...args),
+  };
+});
 vi.mock("./output-lock.js", async (original) => {
   const actual = await original<typeof OutputLockModule>();
   return {
@@ -43,6 +57,8 @@ vi.mock("./publish-path.js", async (original) => {
 });
 const roots: string[] = [];
 afterEach(async () => {
+  copy.heldPath = "";
+  copy.hold = undefined;
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 async function input() {
@@ -54,6 +70,30 @@ async function input() {
 }
 
 describe("uncertain filesystem results", () => {
+  it("aborts a stalled staging copy and cleans the unpublished candidate", async () => {
+    const { root, destination, bundle } = await input();
+    const controller = new AbortController();
+    const stream = new PassThrough();
+    copy.heldPath = bundle.artifacts[0]!.absolutePath;
+    const started = new Promise<void>((resolve) => {
+      copy.hold = () => {
+        resolve();
+        return stream;
+      };
+    });
+    const result = expect(
+      atomicCommitBundle(bundle, destination, { signal: controller.signal }),
+    ).rejects.toMatchObject({ publication: { state: "not_published" } });
+    await started;
+    stream.write("n");
+    controller.abort();
+    await result;
+    expect(stream.destroyed).toBe(true);
+    expect(await readdir(root)).toEqual(["staging-failure"]);
+    await expect(readFile(copy.heldPath, "utf8")).resolves.toBe("new");
+    expect(injected.calls).toBe(0);
+  });
+
   it("publishes nothing when the lock is lost before commit", async () => {
     injected.mode = "lost_lock";
     const { root, destination, bundle } = await input();

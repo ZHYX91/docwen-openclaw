@@ -108,7 +108,8 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
     tool({
       name: "docwen_validate_markdown",
       label: "Check Markdown",
-      description: "Check a Markdown document and count findings by rule without changing the original.",
+      description:
+        "Check a Markdown document without changing it. Return the rules that ran and their finding counts.",
       parameters: Type.Object(
         {
           file: pathValue(),
@@ -165,7 +166,7 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
       name: "docwen_validate_docx",
       label: "Check a Word document",
       description:
-        "Check an existing DOCX and save a separate copy with comments. The original file remains unchanged. Requires the installed DocWen to advertise validate.docx.",
+        "Check an existing DOCX and save a separate copy with comments. Requires at least one enabled proofreading rule and the DocWen validate.docx capability.",
       parameters: Type.Object(
         {
           file: pathValue(),
