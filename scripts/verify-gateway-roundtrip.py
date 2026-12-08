@@ -383,9 +383,12 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
             "gateway": {"mode": "local", "bind": "loopback", "port": port, "auth": {"mode": "token", "token": token}},
             "agents": {
                 "defaults": {"workspace": str(work), "model": "docwen-smoke/docwen-smoke",
-                             "skipBootstrap": True},
-                "list": [{"id": "main", "default": True}, {"id": "reader",
-                          "tools": {"deny": ["docwen_validate_docx", "docwen_convert", "docwen_number_markdown"]}}],
+                             "skipBootstrap": True, "systemAgent": {"agentId": "main"}},
+                "entries": {
+                    "main": {"workspace": str(work)},
+                    "reader": {"workspace": str(root / "reader"),
+                               "tools": {"deny": ["docwen_validate_docx", "docwen_convert", "docwen_number_markdown"]}},
+                },
             },
             "models": {"providers": {"docwen-smoke": {
                 "baseUrl": provider_url, "apiKey": "synthetic-fixture", "api": "openai-completions",
