@@ -19,7 +19,10 @@ const state = vi.hoisted(() => ({
   closed: Promise.resolve(),
 }));
 
-vi.mock("./path.js", () => ({ resolveDocWenBinary: async () => state.binary }));
+vi.mock(import("./path.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  resolveDocWenBinary: async () => state.binary,
+}));
 vi.mock("node:child_process", async (original) => {
   const actual = await original<typeof ChildProcessModule>();
   return {
@@ -86,7 +89,7 @@ function handle(message) {
   switch(message.method) {
     case 'initialize': reply({protocol:{name:'docwen.machine',major:2,minor:0},server:{name:'DocWen',version:'0.12.1'},artifact_bundle_schema:'docwen.artifact_bundle.v3'}); break;
     case 'capability/list': reply({capabilities:[{capability_id:'transform.markdown.heading_numbering',operation:'transform',input_shape:{slots:[{role:'source',kind:'document',media_types:['text/markdown'],min_items:1,max_items:1}],undeclared_roles:'reject'},output_media_types:['text/markdown'],output_shape:{cardinality:'one',artifact_kinds:['document'],relation_types:[],atomic_bundle:true},options_schema:{},availability:'available',dependencies:[],limitations:[]}]}); break;
-    case 'task/plan': reply({plan_id:'plan.1'}); break;
+    case 'task/plan': reply({plan_id:'plan.1',capability_id:message.params.capability_id}); break;
     case 'task/execute': {
       const accepted = () => {
         reply({task_id:'task.1',state:'accepted'});

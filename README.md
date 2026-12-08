@@ -65,7 +65,7 @@ Paths must refer to files on the **Gateway computer**, not another device connec
 | `docwen_validate_docx`        | Check an existing DOCX and save a copy with comments | Allow separately |
 | `docwen_number_markdown`      | Add or remove Markdown heading numbers               | Allow separately |
 | `docwen_merge_pdfs`           | Combine PDFs in the given order                      | Allow separately |
-| `docwen_split_pdf`            | Extract selected PDF pages                           | Allow separately |
+| `docwen_split_pdf`            | Save selected and remaining PDF pages as two files   | Allow separately |
 | `docwen_merge_tables`         | Combine spreadsheets                                 | Allow separately |
 | `docwen_merge_images_to_tiff` | Combine images into a TIFF                           | Allow separately |
 

@@ -105,7 +105,7 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
     tool({
       name: "docwen_validate_markdown",
       label: "Check Markdown",
-      description: "Check a Markdown document and report problems without changing the original.",
+      description: "Check a Markdown document and count findings by rule without changing the original.",
       parameters: Type.Object(
         {
           file: pathValue(),
@@ -203,11 +203,16 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
     tool({
       name: "docwen_split_pdf",
       label: "Split a PDF",
-      description: "Extract the selected PDF pages and save them in the chosen folder.",
+      description:
+        "Split a PDF into two files, one with the selected pages and one with the remaining pages.",
       parameters: Type.Object(
         {
           file: pathValue(),
-          pages: Type.String({ minLength: 1, pattern: "^[0-9,\\-]+$" }),
+          pages: Type.String({
+            minLength: 1,
+            pattern: "^[0-9,\\-]+$",
+            description: "One-based pages or ranges such as 1,3-5. Leave at least one page unselected.",
+          }),
           outputDir: outputDirectoryValue(),
         },
         { additionalProperties: false },

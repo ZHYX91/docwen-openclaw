@@ -47,7 +47,7 @@ beforeEach(() => {
   state.stream = null;
   state.started = () => {};
   state.reads = [];
-  state.query.mockReset().mockResolvedValue({ initialize: {}, result: { inspected: true } });
+  state.query.mockReset().mockResolvedValue({ initialize: {}, result: { decision: "accept" } });
   state.task.mockReset();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
@@ -220,7 +220,7 @@ describe("public tool preparation and operation deadlines", () => {
   it("clears its timer and caller listener after success", async () => {
     const { file, controller, config } = await input();
     expect(await executeDocWenTool("docwen_inspect", { file }, config, controller.signal)).toEqual({
-      inspected: true,
+      decision: "accept",
     });
     const signal = state.query.mock.calls[0]![0].signal as AbortSignal;
     expect(vi.getTimerCount()).toBe(0);

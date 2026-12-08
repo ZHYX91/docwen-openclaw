@@ -90,6 +90,16 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
     with zipfile.ZipFile(docx) as package:
         body = ElementTree.fromstring(package.read("word/document.xml"))
         assert marker in "".join(body.itertext())
+    without_extension = work / "word-without-extension"
+    without_extension.write_bytes(docx.read_bytes())
+    inspected = invoke(url, token, "docwen_inspect", {"file": str(without_extension)})
+    assert inspected["detected_format"] == "docx"
+    assert {"file_path", "content_sha256", "size_bytes"}.isdisjoint(inspected)
+    formats = invoke(url, token, "docwen_resources", {"kind": "formats", "id": "docx"})
+    assert formats["kind"] == "formats" and formats["resource"]["id"] == "docx"
+    routes = formats["resource"]["routes"]
+    assert any(route["target"] in {"md", "markdown"} for route in routes)
+    assert all("id" not in route for route in routes)
     markdown = convert(url, token, docx, work / "markdown", "md")
     assert marker in markdown.read_text(encoding="utf-8-sig")
     assert source.read_bytes() == original
@@ -102,6 +112,35 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
         "enableSymbolPairing": False, "enableSymbolCorrection": True,
         "enableTyposRule": False, "enableSensitiveWord": False,
     }
+    markdown_check = invoke(url, token, "docwen_validate_markdown", {"file": str(source), **rules})
+    assert markdown_check["issue_counts"] == {"typo": 0, "symbol_correct": 1, "symbol_pair": 0, "sensitive": 0}
+    assert markdown_check["diagnostic_summary"]["diagnostic_count"] == 1
+    assert {"report", "issues", "output"}.isdisjoint(markdown_check)
+    assert source.read_bytes() == original
+    outputs["markdownCheck"] = markdown_check["issue_counts"]
+
+    numbering_destination = work / "numbered-markdown"
+    numbering_source = work / "heading-numbering-input.md"
+    numbering_source.write_text("## 1.2 Actions\n\n" + marker + "\n", encoding="utf-8")
+    numbering_original = numbering_source.read_bytes()
+    numbering_arguments = {
+        "file": str(numbering_source), "operation": "remove", "outputDir": str(numbering_destination),
+    }
+    numbering = invoke(url, token, "docwen_number_markdown", numbering_arguments)
+    numbered = Path(numbering["output"]["preferred_artifact"]).resolve(strict=True)
+    assert numbered.is_relative_to(numbering_destination)
+    numbered_bytes = numbered.read_bytes()
+    numbered_text = numbered_bytes.decode("utf-8-sig")
+    assert numbered_text.splitlines()[0] == "## Actions", numbered_text
+    assert marker in numbered_text
+    files.append(("numberedMarkdown", numbered))
+
+    conflict = invoke(url, token, "docwen_number_markdown", numbering_arguments, expect_failure=True)
+    assert conflict["error"]["code"] == "docwen_output_exists"
+    assert conflict["publication"]["state"] == "not_published"
+    assert not conflict.get("output")
+    assert numbered.read_bytes() == numbered_bytes and numbering_source.read_bytes() == numbering_original
+    outputs["numberingConflict"] = conflict["error"]["code"]
     original_docx = docx.read_bytes()
     (work / "conversation-input.docx").write_bytes(original_docx)
     if capabilities.get("validate.docx", {}).get("availability") == "available":
@@ -399,7 +438,10 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
             "plugins": {"allow": ["docwen"], "entries": {"docwen": {"enabled": True, "config": {
                 "binaryPath": str(core), "language": "en_US", "readTimeoutMs": 30000, "writeTimeoutMs": 120000,
             }}}},
-            "tools": {"toolSearch": False, "allow": ["docwen_info", "docwen_convert", "docwen_validate_docx"]},
+            "tools": {"toolSearch": False, "allow": [
+                "docwen_info", "docwen_convert", "docwen_validate_docx",
+                "docwen_validate_markdown", "docwen_number_markdown", "docwen_inspect", "docwen_resources",
+            ]},
         }), encoding="utf-8")
         env = {
             "PATH": os.environ["PATH"],

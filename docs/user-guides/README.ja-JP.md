@@ -61,7 +61,7 @@ OpenClaw はローカルの DocWen 実行ファイルを呼び出します。フ
 | `docwen_validate_docx`        | 既存の DOCX を校正し、コメント付きのコピーを保存 | 個別の許可が必要 |
 | `docwen_number_markdown`      | Markdown の見出し番号を追加・削除                | 個別の許可が必要 |
 | `docwen_merge_pdfs`           | 指定した順序で PDF を結合                        | 個別の許可が必要 |
-| `docwen_split_pdf`            | PDF から選択したページを抽出                     | 個別の許可が必要 |
+| `docwen_split_pdf`            | 選択したページと残りのページを別々の PDF に保存  | 個別の許可が必要 |
 | `docwen_merge_tables`         | スプレッドシートを結合                           | 個別の許可が必要 |
 | `docwen_merge_images_to_tiff` | 複数の画像を 1 つの TIFF に結合                  | 個別の許可が必要 |
 

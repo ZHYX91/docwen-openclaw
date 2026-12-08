@@ -473,6 +473,9 @@ export async function runDocWenMachineTask(options: {
         : options.request;
     const plan = await session.rpc("task/plan", request);
     const planId = requiredString(plan.plan_id, "task/plan.plan_id");
+    if (plan.capability_id !== request.capability_id) {
+      throw protocolError("task/plan capability_id does not match the requested capability");
+    }
     const acceptance = await session.rpc("task/execute", { plan_id: planId });
     const taskId = requiredString(acceptance.task_id, "task/execute.task_id");
     if (acceptance.state !== "accepted") throw protocolError("task/execute did not accept the task");

@@ -61,7 +61,7 @@ Les chemins doivent désigner des fichiers sur **l’ordinateur du Gateway**, et
 | `docwen_validate_docx`        | Vérifier un DOCX existant et enregistrer une copie commentée   | À autoriser séparément |
 | `docwen_number_markdown`      | Ajouter ou retirer la numérotation des titres Markdown         | À autoriser séparément |
 | `docwen_merge_pdfs`           | Regrouper des PDF dans l’ordre indiqué                         | À autoriser séparément |
-| `docwen_split_pdf`            | Extraire les pages sélectionnées d’un PDF                      | À autoriser séparément |
+| `docwen_split_pdf`            | Enregistrer les pages sélectionnées et restantes dans deux PDF | À autoriser séparément |
 | `docwen_merge_tables`         | Regrouper des feuilles de calcul                               | À autoriser séparément |
 | `docwen_merge_images_to_tiff` | Regrouper des images dans un fichier TIFF                      | À autoriser séparément |
 

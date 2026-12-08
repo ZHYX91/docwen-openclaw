@@ -4,6 +4,7 @@ import * as path from "node:path";
 
 import { DocWenMachineError, type ValidatedArtifactBundle } from "./machine-client.js";
 import { assertCopiedArtifact } from "./file-integrity.js";
+import { isFullyQualifiedHostPath } from "./path.js";
 import { acquireOutputLock } from "./output-lock.js";
 import { preflightPublication } from "./output-preflight.js";
 import { assertDirectoryPublicationSupported, publishPathNoReplace } from "./publish-path.js";
@@ -173,7 +174,7 @@ export function preferredArtifact(bundle: ValidatedArtifactBundle) {
 }
 
 function assertSafeDestination(destination: string): void {
-  if (!path.isAbsolute(destination))
+  if (!isFullyQualifiedHostPath(destination))
     throw new DocWenMachineError("docwen_path_not_absolute", "Output path must be absolute.");
   const resolved = path.resolve(destination);
   if (resolved === path.parse(resolved).root)

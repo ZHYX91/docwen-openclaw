@@ -61,7 +61,7 @@ Las rutas deben apuntar a archivos en **el equipo del Gateway**, no en otro disp
 | `docwen_validate_docx`        | Revisar un DOCX existente y guardar una copia con comentarios   | Permitir por separado |
 | `docwen_number_markdown`      | Añadir o quitar la numeración de los títulos Markdown           | Permitir por separado |
 | `docwen_merge_pdfs`           | Unir PDF en el orden indicado                                   | Permitir por separado |
-| `docwen_split_pdf`            | Extraer las páginas seleccionadas de un PDF                     | Permitir por separado |
+| `docwen_split_pdf`            | Guardar las páginas seleccionadas y las restantes en dos PDF    | Permitir por separado |
 | `docwen_merge_tables`         | Combinar hojas de cálculo                                       | Permitir por separado |
 | `docwen_merge_images_to_tiff` | Combinar imágenes en un TIFF                                    | Permitir por separado |
 

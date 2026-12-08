@@ -181,7 +181,12 @@ class FakeChild extends EventEmitter {
       this.taskPlan = message.params as JsonObject;
       this.reply(id, {
         plan_id: "plan.1",
-        capability_id: this.taskPlan.capability_id,
+        capability_id:
+          serverState.behavior === "plan_without_capability"
+            ? undefined
+            : serverState.behavior === "plan_with_wrong_capability"
+              ? "validate.markdown"
+              : this.taskPlan.capability_id,
         effective_options: {},
         output_shape: {
           cardinality: "one",
@@ -503,6 +508,19 @@ describe("DocWen Machine Protocol client", () => {
     });
     expect(spawnMock).toHaveBeenCalledTimes(2);
   });
+
+  it.each(["plan_without_capability", "plan_with_wrong_capability"])(
+    "rejects %s before sending task/execute",
+    async (behavior) => {
+      serverState.behavior = behavior;
+      const invocation = await taskInvocation();
+      await expect(runDocWenMachineTask(invocation.options)).rejects.toMatchObject({
+        code: "docwen_machine_protocol_error",
+      });
+      expect(serverState.requests.map((request) => request.method)).toEqual(["initialize", "task/plan"]);
+      expect(serverState.executeSeen).toBe(false);
+    },
+  );
 
   it.each(["cancel", "reject"])("does not plan a task when preparation ends with %s", async (reason) => {
     const controller = new AbortController();

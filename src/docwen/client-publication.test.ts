@@ -20,7 +20,10 @@ const mocks = vi.hoisted(() => ({
     cleanupStaging?: (staging: string) => Promise<void>;
   },
 }));
-vi.mock("./path.js", () => ({ resolveDocWenBinary: async () => process.execPath }));
+vi.mock(import("./path.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  resolveDocWenBinary: async () => process.execPath,
+}));
 vi.mock("./machine-client.js", async (original) => ({
   ...(await original<typeof MachineClientModule>()),
   runDocWenMachineQuery: mocks.query,

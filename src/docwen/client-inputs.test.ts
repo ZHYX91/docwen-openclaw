@@ -10,7 +10,10 @@ import type * as MachineClientModule from "./machine-client.js";
 import type * as OutputTransactionModule from "./output-transaction.js";
 
 const mocks = vi.hoisted(() => ({ query: vi.fn(), planned: vi.fn() }));
-vi.mock("./path.js", () => ({ resolveDocWenBinary: async () => process.execPath }));
+vi.mock(import("./path.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  resolveDocWenBinary: async () => process.execPath,
+}));
 vi.mock("./machine-client.js", async (original) => {
   const actual = await original<typeof MachineClientModule>();
   return {
@@ -74,7 +77,7 @@ function conversionCapability(extension: string, kind: string, mediaType: string
 async function sourceFile(extension: string): Promise<string> {
   const root = await mkdtemp(path.join(tmpdir(), "docwen-input-format-"));
   roots.push(root);
-  const file = path.join(root, `source.${extension.toUpperCase()}`);
+  const file = path.join(root, extension ? `source.${extension.toUpperCase()}` : "source");
   await writeFile(file, sourceBytes);
   return file;
 }
@@ -372,6 +375,82 @@ describe("formats advertised by DocWen Machine capabilities", () => {
       expect(mocks.planned).not.toHaveBeenCalled();
     },
   );
+
+  it.each(["", "unknown"])(
+    "inspects a file with extension %j without allowing it through conversion",
+    async (extension) => {
+      const file = await sourceFile(extension);
+      const inspection = {
+        detected_format: "docx",
+        declared_format: null,
+        decision: "accept",
+        supported_actions: ["inspect", "convert"],
+      };
+      mocks.query.mockResolvedValue({
+        result: {
+          ...inspection,
+          file_path: file,
+          sha256: "internal digest",
+          size_bytes: sourceBytes.length,
+          internal_route: { path: file },
+        },
+      });
+
+      expect(await executeDocWenTool("docwen_inspect", { file }, {})).toEqual(inspection);
+      expect(mocks.query).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "file/inspect",
+          params: {
+            input: expect.objectContaining({
+              kind: "resource",
+              role: "source",
+              media_type: "application/octet-stream",
+              size_bytes: sourceBytes.length,
+            }),
+          },
+        }),
+      );
+      expect(
+        await executeDocWenTool(
+          "docwen_convert",
+          {
+            inputs: [{ file, kind: "document", role: "source", logicalPath: path.basename(file) }],
+            to: "md",
+            outputDir: path.join(path.dirname(file), "result"),
+          },
+          {},
+        ),
+      ).toMatchObject({ status: "failed", error: { code: "docwen_media_type_unknown" } });
+      expect(mocks.planned).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([undefined, "docx"])("returns only public format selection fields with id %j", async (id) => {
+    const route = {
+      source: "docx",
+      target: "md",
+      operation: "convert",
+      action: null,
+      available: true,
+      state: "available",
+      options: ["template"],
+    };
+    const resource = { id: "docx", category: "document", available: true, routes: [route] };
+    mocks.query.mockResolvedValue({
+      result: {
+        kind: "formats",
+        resources: [
+          {
+            ...resource,
+            digest: "persisted catalogue digest",
+            routes: [{ ...route, id: "catalogue.route.1", internals: { sdkKey: "private" } }],
+          },
+        ],
+      },
+    });
+    const result = await executeDocWenTool("docwen_resources", { kind: "formats", id }, {});
+    expect(result).toEqual(id ? { kind: "formats", resource } : { kind: "formats", resources: [resource] });
+  });
 
   it.each(["available", "unavailable"])(
     "keeps a legacy Word optimizer gated by its advertised availability (%s)",

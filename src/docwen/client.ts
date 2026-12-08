@@ -23,7 +23,7 @@ import {
   runDocWenMachineTask,
 } from "./machine-client.js";
 import { isJsonObject } from "./machine-framing.js";
-import { resolveDocWenBinary } from "./path.js";
+import { isFullyQualifiedHostPath, resolveDocWenBinary } from "./path.js";
 import { diagnosticSummary } from "./diagnostics.js";
 import { atomicCommitBundle, preflightOutputDirectory, preferredArtifact } from "./output-transaction.js";
 import { hashFile, pathIdentity, samePathIdentity } from "./file-integrity.js";
@@ -90,6 +90,7 @@ type Params = Record<string, unknown>;
 
 type InputSpec = {
   file: string;
+  mediaType?: string;
   kind: MachineInputKind;
   role: MachineInputRole;
   logicalPath: string;
@@ -278,8 +279,14 @@ async function inspect(
   config: DocWenPluginConfig,
   signal?: AbortSignal,
 ): Promise<JsonObject> {
-  const input = (await buildInputHandles([sourceInput(file)], signal))[0]!;
-  return (await query(binaryPath, "file/inspect", { input }, config, signal)).result;
+  const mediaType = INPUT_MEDIA_TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
+  const input = (await buildInputHandles([sourceInput(file, mediaType)], signal))[0]!;
+  const { result } = await query(binaryPath, "file/inspect", { input }, config, signal);
+  return publicFields(
+    result,
+    ["decision", "declared_format", "detected_format", "reason_code", "warning_code", "workflow_category"],
+    ["supported_actions"],
+  );
 }
 
 async function resources(
@@ -302,14 +309,41 @@ async function resources(
       "Resource response kind does not match the request.",
     );
   }
-  const items = objectArray(result.resources, "resource/list.resources");
-  if (result.kind === "templates") validateTemplateResources(items, target);
+  const resources = objectArray(result.resources, "resource/list.resources");
+  if (result.kind === "templates") validateTemplateResources(resources, target);
+  const items = result.kind === "formats" ? resources.map(publicFormat) : resources;
   const requestedId = optionalString(params, "id");
-  if (!requestedId) return result;
+  if (!requestedId) return { kind: result.kind, resources: items };
   const resource = items.find((item) => item.id === requestedId);
   if (!resource)
     throw new DocWenMachineError("docwen_resource_not_found", `Unknown DocWen resource: ${requestedId}`);
   return { kind: result.kind, resource };
+}
+
+function publicFormat(format: JsonObject): JsonObject {
+  return {
+    ...publicFields(format, ["id", "category", "available"]),
+    routes: objectArray(format.routes, "format routes").map((route) =>
+      publicFields(route, ["source", "target", "operation", "action", "available", "state"], ["options"]),
+    ),
+  };
+}
+
+function publicFields(
+  source: JsonObject,
+  fields: readonly string[],
+  stringListFields: readonly string[] = [],
+): JsonObject {
+  const result: JsonObject = {};
+  for (const key of fields) {
+    const value = source[key];
+    if (typeof value === "string" || typeof value === "boolean" || value === null) result[key] = value;
+  }
+  for (const key of stringListFields) {
+    const value = source[key];
+    if (Array.isArray(value) && value.every((item) => typeof item === "string")) result[key] = value;
+  }
+  return result;
 }
 
 function isTemplateIdForTarget(value: unknown, target: unknown): value is string {
@@ -967,7 +1001,7 @@ async function buildInputHandles(
       throw new DocWenMachineError("docwen_duplicate_logical_path", `Duplicate logical path: ${logicalPath}`);
     }
     logicalPaths.add(logicalPath);
-    if (!path.isAbsolute(file))
+    if (!isFullyQualifiedHostPath(file))
       throw new DocWenMachineError("docwen_path_not_absolute", `Input path is not absolute: ${file}`);
     const fileInfo = await lstat(file);
     if (!fileInfo.isFile() || fileInfo.isSymbolicLink()) {
@@ -997,7 +1031,7 @@ async function buildInputHandles(
       kind: input.kind,
       role: input.role,
       logical_path: logicalPath,
-      media_type: mediaTypeForInput(canonicalPath, input.role),
+      media_type: input.mediaType ?? mediaTypeForInput(canonicalPath, input.role),
       size_bytes: Number(metadata.size),
       sha256: digest,
     });
@@ -1005,10 +1039,11 @@ async function buildInputHandles(
   return handles;
 }
 
-function sourceInput(file: string): InputSpec {
+function sourceInput(file: string, mediaType?: string): InputSpec {
   return {
     file,
-    kind: isResourceMediaType(mediaTypeForPath(file)) ? "resource" : "document",
+    kind: isResourceMediaType(mediaType ?? mediaTypeForPath(file)) ? "resource" : "document",
+    mediaType,
     role: "source",
     logicalPath: path.basename(file),
   };
@@ -1149,7 +1184,7 @@ function taskResult(
 
 function requiredAbsolutePath(params: Params, key: string): string {
   const value = requiredString(params, key);
-  if (!path.isAbsolute(value))
+  if (!isFullyQualifiedHostPath(value))
     throw new DocWenMachineError("docwen_path_not_absolute", `${key} must be absolute.`);
   return path.resolve(value);
 }

@@ -61,7 +61,7 @@ Pfade müssen auf Dateien auf dem **Gateway-Computer** verweisen, nicht auf eine
 | `docwen_validate_docx`        | Vorhandene DOCX prüfen und eine Kopie mit Kommentaren speichern    | Gesondert erlauben |
 | `docwen_number_markdown`      | Nummern zu Markdown-Überschriften hinzufügen oder daraus entfernen | Gesondert erlauben |
 | `docwen_merge_pdfs`           | PDFs in der angegebenen Reihenfolge zusammenführen                 | Gesondert erlauben |
-| `docwen_split_pdf`            | Ausgewählte PDF-Seiten extrahieren                                 | Gesondert erlauben |
+| `docwen_split_pdf`            | Ausgewählte und übrige PDF-Seiten in zwei Dateien speichern        | Gesondert erlauben |
 | `docwen_merge_tables`         | Tabellen zusammenführen                                            | Gesondert erlauben |
 | `docwen_merge_images_to_tiff` | Bilder zu einer TIFF-Datei zusammenführen                          | Gesondert erlauben |
 

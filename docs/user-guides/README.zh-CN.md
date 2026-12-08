@@ -51,19 +51,19 @@ OpenClaw 调用本机的 DocWen 可执行文件。检查文件不会改动原文
 
 ## 工具
 
-| 工具                          | 作用                            | 权限       |
-| ----------------------------- | ------------------------------- | ---------- |
-| `docwen_info`                 | 检查 DocWen 安装情况和可用功能  | 只读       |
-| `docwen_inspect`              | 识别文件格式和可用操作          | 只读       |
-| `docwen_resources`            | 浏览格式、模板和编号方案        | 只读       |
-| `docwen_validate_markdown`    | 检查 Markdown 并按规则统计问题  | 只读       |
-| `docwen_convert`              | 将文件转换为指定格式            | 需单独启用 |
-| `docwen_validate_docx`        | 校对现有 DOCX，保存带批注的副本 | 需单独启用 |
-| `docwen_number_markdown`      | 添加或删除 Markdown 标题编号    | 需单独启用 |
-| `docwen_merge_pdfs`           | 按指定顺序合并 PDF              | 需单独启用 |
-| `docwen_split_pdf`            | 提取选定的 PDF 页面             | 需单独启用 |
-| `docwen_merge_tables`         | 合并电子表格                    | 需单独启用 |
-| `docwen_merge_images_to_tiff` | 将图片合并为一个 TIFF 文件      | 需单独启用 |
+| 工具                          | 作用                                     | 权限       |
+| ----------------------------- | ---------------------------------------- | ---------- |
+| `docwen_info`                 | 检查 DocWen 安装情况和可用功能           | 只读       |
+| `docwen_inspect`              | 识别文件格式和可用操作                   | 只读       |
+| `docwen_resources`            | 浏览格式、模板和编号方案                 | 只读       |
+| `docwen_validate_markdown`    | 检查 Markdown 并按规则统计问题           | 只读       |
+| `docwen_convert`              | 将文件转换为指定格式                     | 需单独启用 |
+| `docwen_validate_docx`        | 校对现有 DOCX，保存带批注的副本          | 需单独启用 |
+| `docwen_number_markdown`      | 添加或删除 Markdown 标题编号             | 需单独启用 |
+| `docwen_merge_pdfs`           | 按指定顺序合并 PDF                       | 需单独启用 |
+| `docwen_split_pdf`            | 把选中的页面和剩余页面分别保存为两个 PDF | 需单独启用 |
+| `docwen_merge_tables`         | 合并电子表格                             | 需单独启用 |
+| `docwen_merge_images_to_tiff` | 将图片合并为一个 TIFF 文件               | 需单独启用 |
 
 需要给现有 Word 文件添加校对批注时，允许 `docwen_validate_docx` 并选择独立的 `outputDir`。原文件保持不变，`output.preferred_artifact` 指向带批注的副本。Markdown → DOCX 导出可通过 `docwen_convert.proofread` 传入 `enableSymbolPairing`、`enableSymbolCorrection`、`enableTyposRule` 和 `enableSensitiveWord`；未传入的规则使用已安装 DocWen 的默认设置。此时只校对生成的 Word 文档。先运行 `docwen_info`：若未提供 `validate.docx` 或所选转换的 `proofread` 选项，请更新 DocWen 后再使用。这些选项不适用于表格导出。
 

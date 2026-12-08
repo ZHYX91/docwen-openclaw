@@ -61,7 +61,7 @@ Os caminhos devem apontar para arquivos **no computador do Gateway**, e não em 
 | `docwen_validate_docx`        | Verificar um DOCX existente e salvar uma cópia com comentários | Permitir separadamente |
 | `docwen_number_markdown`      | Adicionar ou remover a numeração dos títulos Markdown          | Permitir separadamente |
 | `docwen_merge_pdfs`           | Unir PDFs na ordem informada                                   | Permitir separadamente |
-| `docwen_split_pdf`            | Extrair páginas selecionadas de um PDF                         | Permitir separadamente |
+| `docwen_split_pdf`            | Salvar as páginas selecionadas e as restantes em dois PDFs     | Permitir separadamente |
 | `docwen_merge_tables`         | Combinar planilhas                                             | Permitir separadamente |
 | `docwen_merge_images_to_tiff` | Combinar imagens em um TIFF                                    | Permitir separadamente |
 

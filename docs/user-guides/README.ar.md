@@ -61,7 +61,7 @@
 | `docwen_validate_docx`        | فحص ملف DOCX موجود وحفظ نسخة مع تعليقات           | تُفعّل على حدة |
 | `docwen_number_markdown`      | إضافة أرقام عناوين Markdown أو إزالتها            | تُفعّل على حدة |
 | `docwen_merge_pdfs`           | دمج ملفات PDF بالترتيب المحدد                     | تُفعّل على حدة |
-| `docwen_split_pdf`            | استخراج صفحات PDF المحددة                         | تُفعّل على حدة |
+| `docwen_split_pdf`            | حفظ الصفحات المحددة والمتبقية من PDF في ملفين     | تُفعّل على حدة |
 | `docwen_merge_tables`         | دمج جداول البيانات                                | تُفعّل على حدة |
 | `docwen_merge_images_to_tiff` | دمج الصور في ملف TIFF                             | تُفعّل على حدة |
 

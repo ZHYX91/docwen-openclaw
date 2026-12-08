@@ -117,8 +117,8 @@ function handle(message) {
       reply(message, { all_ok: true, checks: [] });
       break;
     case 'task/plan':
-      if (mode === 'stdin_task') closeInput(() => reply(message, { plan_id: 'plan.1' }));
-      else reply(message, { plan_id: 'plan.1' });
+      if (mode === 'stdin_task') closeInput(() => reply(message, { plan_id: 'plan.1', capability_id: message.params.capability_id }));
+      else reply(message, { plan_id: 'plan.1', capability_id: message.params.capability_id });
       break;
     case 'task/execute':
       closeInput(() => reply(message, { task_id: 'task.1', state: 'accepted' }));

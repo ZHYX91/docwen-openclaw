@@ -63,7 +63,7 @@ int main(void) {
       SetStdHandle(STD_INPUT_HANDLE, INVALID_HANDLE_VALUE);
       record("stdin_closed", id);
     }
-    reply(output, id, "{\"plan_id\":\"plan.1\"}");
+    reply(output, id, "{\"plan_id\":\"plan.1\",\"capability_id\":\"transform.markdown.heading_numbering\"}");
     if (!strcmp(mode, "stdin_cancel")) {
       id = request(input);
       if (!CloseHandle(input)) return 99;
