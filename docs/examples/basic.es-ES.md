@@ -64,6 +64,6 @@ Si tu aplicación ya proporciona un documento analizado y un plan de numeración
 
 Abre los archivos que aparecen en `output.artifacts`. Si mueves el Markdown, conserva las imágenes y su estructura de carpetas. Si varios archivos tienen la misma importancia, `output.preferred_artifact` puede ser `null`.
 
-Si aparecen `warning` y `published`, los archivos ya se han guardado. Si aparece `unconfirmed`, revisa las rutas de recuperación antes de repetir la operación o borrar archivos. Para comunicar un problema, comparte solo `diagnostic_summary`. El resultado completo puede contener rutas o texto del documento.
+Si aparecen `warning` y `published`, los archivos ya se han guardado. Si aparece `unconfirmed`, revisa las rutas de recuperación antes de repetir la operación o borrar archivos. Para comunicar un problema, comparte solo `diagnostic_summary`. El resultado incluye por separado las rutas de salida o recuperación.
 
 Si `docwen_info` devuelve `docwen_machine_host_unsupported` en un contenedor Linux, comprueba si el proceso del Gateway puede leer las listas de procesos hijo en `/proc`. Ejecuta la conversión en un equipo compatible que permita leerlas.

@@ -64,6 +64,6 @@
 
 從 `output.artifacts` 開啟儲存的檔案。移動 Markdown 時要一併保留圖片的資料夾結構。若多個檔案同等重要，`output.preferred_artifact` 可能為 `null`。
 
-同時出現 `warning` 和 `published` 時，檔案已儲存。若為 `unconfirmed`，請先檢查回傳的復原路徑，再決定是否重試或刪除檔案。回報問題時只分享 `diagnostic_summary`，完整結果可能含有路徑或文件內容。
+同時出現 `warning` 和 `published` 時，檔案已儲存。若為 `unconfirmed`，請先檢查回傳的復原路徑，再決定是否重試或刪除檔案。回報問題時只分享 `diagnostic_summary`。輸出路徑與復原路徑在結果中另行列出。
 
 如果在 Linux 容器中執行 `docwen_info` 時出現 `docwen_machine_host_unsupported`，請確認 Gateway 行程能否讀取 `/proc` 下的子行程清單。請在能讀取這些資訊的受支援主機上再試一次。

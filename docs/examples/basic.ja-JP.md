@@ -64,6 +64,6 @@ Gateway が動作するコンピューター上の絶対パスを使います。
 
 保存したファイルは `output.artifacts` に一覧表示されます。Markdown を移動するときは、フォルダー構成を保ったまま画像も一緒に移動します。同等の出力が複数ある場合、`output.preferred_artifact` は `null` になることがあります。
 
-`warning` と `published` が表示された場合、ファイルは保存済みです。`unconfirmed` の場合は、再実行や削除の前に、表示された復旧用のパスを確認してください。問題を報告するときに共有するのは `diagnostic_summary` だけにしてください。結果全体にはパスや文書の本文が含まれることがあります。
+`warning` と `published` が表示された場合、ファイルは保存済みです。`unconfirmed` の場合は、再実行や削除の前に、表示された復旧用のパスを確認してください。問題を報告するときに共有するのは `diagnostic_summary` だけにしてください。出力先や復旧用のパスは結果に別途表示されます。
 
 Linux コンテナーで `docwen_info` が `docwen_machine_host_unsupported` を返す場合は、Gateway のプロセスが `/proc` 内の子プロセス一覧を読み取れるか確認してください。読み取り可能な対応ホストで変換を実行します。
