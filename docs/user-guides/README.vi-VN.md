@@ -39,7 +39,7 @@ Trên Linux, nếu plugin báo không hỗ trợ hệ thống tệp ở nơi lư
 
 **Ảnh trong Markdown:** trước khi chuyển Markdown sang Word, dùng `docwen_info` kiểm tra có `convert.markdown_source.to_docx`. Cung cấp Markdown dưới dạng tài liệu `source`, còn mỗi ảnh được tham chiếu là một `linked_resource` riêng; `logicalPath` phải khớp đường dẫn viết trong Markdown. Tệp thật phải nằm trên máy Gateway; plugin không tự tìm ảnh trong thư mục lân cận. Chỉ thêm `keepImages`, `ocr` hoặc `ocrLanguage` nếu khả năng đã chọn thật sự hỗ trợ các tùy chọn đó.
 
-`docwen_validate_markdown` hiển thị số vấn đề theo từng quy tắc. Để lưu báo cáo JSON chi tiết, hãy chạy `DocWenCLI validate input.md --report report.json` trong cửa sổ dòng lệnh trên máy chạy Gateway. Nếu cửa sổ dòng lệnh không tìm thấy `DocWenCLI`, hãy dùng đường dẫn đầy đủ đến tệp thực thi đã đặt trong `binaryPath`. Trong Windows PowerShell, đặt `&` trước đường dẫn tệp thực thi đã đặt trong dấu ngoặc kép.
+`docwen_validate_markdown` hiển thị số vấn đề theo từng quy tắc. Để kiểm tra lại Markdown và lưu báo cáo JSON chi tiết, hãy chạy `DocWenCLI validate input.md --report report.json` trong cửa sổ dòng lệnh trên máy chạy Gateway. Lần kiểm tra này dùng cài đặt DocWen trên máy. Các quy tắc và tùy chọn bỏ qua đã chọn trong OpenClaw chỉ áp dụng cho lần gọi trước. Để chọn kiểm tra sửa ký hiệu, hãy thêm `--check symbol`. Nếu cửa sổ dòng lệnh không tìm thấy `DocWenCLI`, hãy dùng đường dẫn đầy đủ đến tệp thực thi đã đặt trong `binaryPath`. Trong Windows PowerShell, đặt `&` trước đường dẫn tệp thực thi đã đặt trong dấu ngoặc kép.
 
 ## Cách hoạt động
 

@@ -39,7 +39,7 @@
 
 **صور Markdown:** قبل التحويل إلى Word، افحص توفر `convert.markdown_source.to_docx` عبر `docwen_info`. قدّم ملف Markdown كمستند `source`، وكل صورة مرتبطة به على حدة بدور `linked_resource`، مع `logicalPath` يطابق المسار المكتوب في Markdown. يجب أن تكون الملفات الفعلية على جهاز Gateway؛ لن تبحث الإضافة تلقائيًا في المجلدات المجاورة. لا تستخدم `keepImages` أو `ocr` أو `ocrLanguage` إلا إذا أعلنت القدرة المختارة دعم هذه الخيارات.
 
-يعرض `docwen_validate_markdown` عدد الملاحظات حسب القاعدة. لحفظ تقرير JSON مفصّل، شغّل `DocWenCLI validate input.md --report report.json` في الطرفية على الكمبيوتر الذي يشغّل Gateway. إذا لم تجد الطرفية `DocWenCLI`، فاستخدم المسار الكامل للملف التنفيذي المحدّد في `binaryPath`. في Windows PowerShell، ضع `&` قبل مسار الملف التنفيذي المحاط بعلامتي اقتباس.
+يعرض `docwen_validate_markdown` عدد الملاحظات حسب القاعدة. لإعادة فحص Markdown وحفظ تقرير JSON مفصّل، شغّل `DocWenCLI validate input.md --report report.json` في الطرفية على الكمبيوتر الذي يشغّل Gateway. يستخدم هذا الفحص إعدادات DocWen المحلية. تنطبق القواعد وخيارات التخطي التي اخترتها في OpenClaw على الاستدعاء السابق فقط. لاختيار تصحيح الرموز، أضف `--check symbol`. إذا لم تجد الطرفية `DocWenCLI`، فاستخدم المسار الكامل للملف التنفيذي المحدّد في `binaryPath`. في Windows PowerShell، ضع `&` قبل مسار الملف التنفيذي المحاط بعلامتي اقتباس.
 
 ## طريقة العمل
 
