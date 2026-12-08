@@ -51,12 +51,14 @@ Markdown numbering saves just the updated Markdown file in a new folder. Relativ
 
 Read `status` and `publication.state` before reporting a write result. `published` results include valid output paths even when `status="warning"`. Explain any delivery quality warnings and cleanup warnings without repeating the write. `unconfirmed` means publication could not be confirmed: preserve and report `publication.recovery`, and do not retry or delete its paths automatically. `not_published` means no new output was committed; review the reported failure before another attempt. Always honor `publication.retry`; cleanup failures never authorize another write.
 
-Explain `diagnostic_summary.quality_warning_codes` in the user's language. The count covers the recognized notices. Cleanup warnings appear separately in `diagnostic_summary.warning_codes`.
+Explain `diagnostic_summary.quality_warning_codes` in the user's language. The count includes repeated warnings and serious notices from DocWen. Cleanup warnings appear separately in `diagnostic_summary.warning_codes`.
 
 - With `MD2DOCX-NOTE-FIELD-UPDATE-REQUIRED`, update fields in Word after pagination and before printing or exporting to PDF so repeated note references show their numbers.
 - With `MD2DOCX-EMBED-SOURCE-MISSING`, some images or embedded files could not be found. Check the source links and supply the missing files.
 - With `DOCX2MD-NOTE-DEFINITION-LOSS`, some note contents could not be read. Check the placeholders in the Markdown against the original Word file.
+- With `DOCX2MD-TABLE-ROLES-STALE`, DocWen could not restore some table header settings. Check the converted tables against the Word file.
 - With `POSTPROCESS_PROOFREAD_SKIPPED`, the Word document was saved without proofreading because all checks were disabled. Enable the checks you want before requesting proofreading.
+- With `other_quality_warning`, DocWen reported an additional warning. Review the delivered file against its source before using it.
 
 When `cleanup.staging_paths` lists retained temporary folders, show them to the operator for this call. If `cleanup.unconfirmed_location` is true, say that a temporary folder could not be located safely. Keep the published files and let the operator verify ownership before any cleanup.
 

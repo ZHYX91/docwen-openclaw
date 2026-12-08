@@ -130,6 +130,7 @@ const QUALITY_WARNING_SEVERITIES = new Map([
   ["MD2DOCX-NOTE-FIELD-UPDATE-REQUIRED", "warning"],
   ["MD2DOCX-EMBED-SOURCE-MISSING", "warning"],
   ["DOCX2MD-NOTE-DEFINITION-LOSS", "warning"],
+  ["DOCX2MD-TABLE-ROLES-STALE", "warning"],
   // Core emits an informational diagnostic when all requested checks are disabled.
   ["POSTPROCESS_PROOFREAD_SKIPPED", "info"],
 ]);
@@ -239,13 +240,12 @@ export function diagnosticSummary({
     const qualityWarningCodes = new Set<string>();
     let qualityWarningCount = 0;
     for (const { code, severity } of completedDiagnostics) {
-      if (
-        typeof code !== "string" ||
-        typeof severity !== "string" ||
-        QUALITY_WARNING_SEVERITIES.get(code) !== severity
-      )
-        continue;
-      qualityWarningCodes.add(code);
+      const known =
+        typeof code === "string" &&
+        typeof severity === "string" &&
+        QUALITY_WARNING_SEVERITIES.get(code) === severity;
+      if (!known && severity !== "warning" && severity !== "error") continue;
+      qualityWarningCodes.add(known ? code : "other_quality_warning");
       qualityWarningCount++;
     }
     summary.quality_warning_count = boundedCount(qualityWarningCount);

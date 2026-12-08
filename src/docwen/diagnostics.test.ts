@@ -123,13 +123,14 @@ describe("shareable diagnostic snapshot", () => {
       "MD2DOCX-NOTE-FIELD-UPDATE-REQUIRED",
       "MD2DOCX-EMBED-SOURCE-MISSING",
       "DOCX2MD-NOTE-DEFINITION-LOSS",
+      "DOCX2MD-TABLE-ROLES-STALE",
       "POSTPROCESS_PROOFREAD_SKIPPED",
     ];
     const completedDiagnostics = [
       ...codes
-        .slice(0, 3)
+        .slice(0, -1)
         .map((code) => ({ severity: "warning", code, message: "private document contents" })),
-      { severity: "info", code: codes[3] },
+      { severity: "info", code: codes.at(-1) },
       { severity: "warning", code: codes[2], source: { path: "private file path" } },
       { severity: "error", code: codes[0] },
       { severity: "warning", code: "private arbitrary code" },
@@ -146,10 +147,21 @@ describe("shareable diagnostic snapshot", () => {
       diagnostic_count: completedDiagnostics.length,
       warning_codes: [],
       warning_count: 0,
-      quality_warning_codes: codes,
-      quality_warning_count: 5,
+      quality_warning_codes: [...codes, "other_quality_warning"],
+      quality_warning_count: 8,
     });
     expect(JSON.stringify(summary)).not.toContain("private");
+    expect(
+      diagnosticSummary({
+        publication,
+        completedDiagnostics: [{ severity: "warning", code: "private arbitrary code" }],
+      }),
+    ).toMatchObject({
+      outcome: "warning",
+      quality_warning_codes: ["other_quality_warning"],
+      quality_warning_count: 1,
+      recovery_action: "review_output_quality",
+    });
 
     publication.state = "unconfirmed";
     const uncertain = diagnosticSummary({ publication, completedDiagnostics });
