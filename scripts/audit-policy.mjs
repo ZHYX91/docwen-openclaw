@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 // See docs/dependency-audit.md. This is a reviewed snapshot, not a severity bypass.
-const LOCK_SHA256 = "1f8e559f74445a593be560e92f347f69de02242f2bf999f1d5658623f8552cf8";
+const LOCK_SHA256 = "1b27adfb77d413796bdd62d58511b093e4ba3aa01a3443afd1f51ca7816f6134";
 const EXPIRES = Date.parse("2026-12-10T00:00:00Z");
 const EXCEPTIONS = {
   glob: {
@@ -11,7 +11,6 @@ const EXCEPTIONS = {
   minimatch: {
     url: "https://github.com/advisories/GHSA-g3hv-75wg-m249",
     nodes: {
-      "node_modules/minimatch": "10.2.6",
       "node_modules/npm/node_modules/minimatch": "10.2.5",
     },
   },

@@ -6,10 +6,10 @@ Production auditing remains blocking at high severity. Development auditing reta
 
 The exceptions in `scripts/audit-policy.mjs` expire at **2026-12-10 00:00 UTC**. They bind the complete parsed lockfile SHA-256, exact affected leaf versions and installed paths, development-only classification, moderate severity, and these advisory URLs:
 
-| Advisory                                                                 | Reviewed copies                         | Impact                                                                               |
-| ------------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------ |
-| [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) | npm-bundled glob 13.0.6                 | Aborted directory walks may continue consuming I/O and CPU.                          |
-| [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | minimatch 10.2.6 and npm-bundled 10.2.5 | Attacker-controlled patterns can amplify CPU/memory use with optimizationLevel >= 2. |
+| Advisory                                                                 | Reviewed copies              | Impact                                                                               |
+| ------------------------------------------------------------------------ | ---------------------------- | ------------------------------------------------------------------------------------ |
+| [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) | npm-bundled glob 13.0.6      | Aborted directory walks may continue consuming I/O and CPU.                          |
+| [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | npm-bundled minimatch 10.2.5 | Attacker-controlled patterns can amplify CPU/memory use with optimizationLevel >= 2. |
 
 Affected parent findings are accepted only when every reported cause recursively resolves to these reviewed advisories. Unknown causes, changed paths or lock inputs, elevated severity, production classification and expiry fail closed. A clean report needs no exception. Do not update the lock fingerprint mechanically: reassess dependency changes first, including host and installer behavior.
 
@@ -36,3 +36,13 @@ Build and installation therefore remain bounded, isolated jobs using reviewed so
 OpenClaw is also an external peer host. Repository dev flags and a zero production audit do **not** audit that host. Static literal-import inspection is limited and does not prove computed imports, external package internals or every supported host version safe. Before release, verify the final archive and the real host/plugin installation graph; confirm the plugin does not introduce an unexpected SDK/npm copy. A different host or dependency graph requires renewed assessment.
 
 All source, native process-ownership, deterministic packaging and exact Core/Gateway acceptance gates still apply. The audit exception alone never authorizes publication. Remove each exception after supported parent repairs and retain the original audit evidence.
+
+## December 8 compatible SDK leaf repairs
+
+The ordinary development SDK copy of minimatch now resolves to 11.0.10 through an override scoped to OpenClaw 2026.10.5. The lint copies deduplicate to that same repaired version; the official npm bundle still contains its own 10.2.5 copy. Actual installed-host workspace bootstrap reads, systemd environment-file escaping, and file-transfer allow/deny matching were exercised with both versions, including nested paths, hidden files, literal metacharacters, Windows separators and traversal rejection. All 19 observations per host agree. The obsolete ordinary-SDK minimatch path is removed from the exception; only the existing npm-bundled path remains.
+
+The ordinary SDK tar copy advances from 7.5.22 to 7.5.24 to repair non-finite PAX sizes ([GHSA-ph3c-p786-j4rp](https://github.com/advisories/GHSA-ph3c-p786-j4rp)). This is a partial repair: the current audit has additional high-severity tar findings that require version 8, and the official npm bundle still contains 7.5.22. No tar advisory is excepted. The final installed package and lockfile are checked against the official package metadata and integrity.
+
+A tar 8.0.2 override was installed in an isolated probe and rejected after testing the pinned host's real call pattern. OpenClaw's node-bootstrap-artifact worker creates a `tar.ReadEntry`, calls `input.end(contents)`, and destroys `tar.Pack` on failure. Tar 8 replaces these stream APIs: `ReadEntry.end` and `Pack.destroy` are absent, and the same call sequence fails with `input.end is not a function`. This is an incompatible host dependency change, not an acceptable repair through a lockfile override. A supported upstream SDK migration is needed for those paths.
+
+The full parsed-lock fingerprint is refreshed only for these reviewed changes. There are no changes to the SDK pin, production dependency, plugin version, public host compatibility, accepted advisories, severity rules, or December 10 expiry. Full development auditing remains blocking while the ordinary tar and npm-bundled glob/minimatch/tar findings remain. The total propagated vulnerability count can remain unchanged when one of two affected installed copies is repaired; compare installed paths and advisory ranges, not only the headline count.
