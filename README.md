@@ -27,7 +27,7 @@ Install **DocWen 0.24.2 or later** separately before using this plugin. [Downloa
 
 3. **Point the plugin to DocWen.** Set `plugins.entries.docwen.config.binaryPath` to the absolute path of the installed DocWenCLI on your Gateway computer.
 
-   OpenClaw's `full` profile can make the write tools available as soon as the plugin is enabled. For read-only use, add the write-tool names from the [example configuration](openclaw-config.example.json5) to `tools.deny` and keep the entries already there. If `docwen_info` is missing, see [tool access settings](docs/technical-details.md#tool-access).
+   OpenClaw's `full` profile can make the write tools available as soon as the plugin is enabled. For read-only use, add the write-tool names from the [example configuration](openclaw-config.example.json5) to `tools.deny` and keep the entries already there. If `docwen_info` is missing, see [tool access settings](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#tool-access).
 
    To enable a single write tool such as `docwen_convert`, remove its entry from the deny list that applies to the agent. If the profile excludes the tool, use `alsoAllow` to extend the profile. If an explicit `allow` list also applies, add the tool there too. Use separate scopes when both keys are needed.
 
