@@ -25,13 +25,17 @@
    openclaw plugins install ./openclaw-docwen-X.Y.Z.tgz
    ```
 
-3. **حدّد مكان DocWen في إعدادات الإضافة.** ابدأ بملف [`openclaw-config.example.json5`](../../openclaw-config.example.json5) الذي يفعّل أدوات القراءة فقط. استبدل قيمة `plugins.entries.docwen.config.binaryPath` بالمسار المطلق الفعلي لبرنامج DocWenCLI على **الكمبيوتر الذي يشغّل Gateway**. على Linux، استخدم الملف التنفيذي المثبّت. قائمة الأدوات المسموح بها في المثال هي:
+   أثناء التثبيت التفاعلي، يطلب منك OpenClaw مراجعة إمكانات الإضافة.
+
+3. **حدّد مكان DocWen في إعدادات الإضافة.** استخدم [`openclaw-config.example.json5`](../../openclaw-config.example.json5) كنقطة بداية. عيّن `plugins.entries.docwen.config.binaryPath` إلى المسار المطلق لملف DocWenCLI المثبّت على الكمبيوتر الذي يشغّل Gateway. أضف أدوات DocWen الأربع التالية للقراءة فقط إلى إعدادات Gateway.
 
    ```json5
    tools: {
-     allow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
+     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
    }
    ```
+
+   إذا كانت قائمة `tools.allow` موجودة بالفعل، فأضف إليها هذه الأدوات الأربع للحفاظ على سياستك الحالية، إذ يقبل OpenClaw واحدًا فقط من المفتاحين `allow` و`alsoAllow` في النطاق نفسه.
 
    للسماح بالتحويل لاحقًا، أضف أداة الكتابة المطلوبة، مثل `"docwen_convert"`، إلى القائمة. السماح بـ `"docwen"` يفعّل المجموعة كاملة، بما فيها جميع أدوات الكتابة.
 

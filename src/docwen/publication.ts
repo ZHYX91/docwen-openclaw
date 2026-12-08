@@ -72,6 +72,19 @@ export function publicationResult(publication: Publication): JsonObject {
       retry: publication.retry,
       ...(publication.recovery ? { recovery: publication.recovery } : {}),
     },
+    ...cleanupResult(publication.warnings),
+  };
+}
+
+export function cleanupResult(warnings: PublicationWarning[]): JsonObject {
+  const retained = warnings.filter((warning) => warning.code === "staging_cleanup_failed");
+  if (!retained.length) return {};
+  const stagingPaths = [...new Set(retained.flatMap((warning) => warning.path ?? []))];
+  return {
+    cleanup: {
+      staging_paths: stagingPaths,
+      unconfirmed_location: retained.some((warning) => !warning.path),
+    },
   };
 }
 
@@ -124,7 +137,6 @@ export function outputDirectoryChanged(): DocWenMachineError {
 }
 
 export async function cleanupPublicationPath(
-  target: string,
   identity: DirectoryIdentity | undefined,
   publication: Publication,
   cleanup: (target: string) => Promise<void> = (target) => rm(target, { recursive: true, force: true }),
@@ -134,7 +146,16 @@ export async function cleanupPublicationPath(
     await assertDirectoryIdentity(identity);
     await cleanup(identity.canonicalPath);
   } catch (error) {
-    publication.warnings.push({ code: "staging_cleanup_failed", message: errorMessage(error), path: target });
+    const warning: PublicationWarning = { code: "staging_cleanup_failed", message: errorMessage(error) };
+    if (identity) {
+      try {
+        await assertDirectoryIdentity(identity);
+        warning.path = identity.canonicalPath;
+      } catch {
+        // A moved or replaced staging directory has no verified location to report.
+      }
+    }
+    publication.warnings.push(warning);
   }
 }
 

@@ -67,7 +67,7 @@ export async function preflightPublication(
         )
       : error;
   } finally {
-    if (root) await cleanupPublicationPath(root, identity, publication);
+    if (root) await cleanupPublicationPath(identity, publication);
   }
   if (!parent || failure || publication.warnings.length > 0) {
     throw publicationFailure(

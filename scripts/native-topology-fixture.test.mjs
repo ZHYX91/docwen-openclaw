@@ -13,7 +13,14 @@ import { withFixtureCleanup } from "./native-fixture-lifecycle.mjs";
 import { observeFixtureReadiness } from "./native-fixture-readiness.mjs";
 
 const PUBLICATION_TEST_MS = 15000;
-const python = process.platform === "win32" ? "python" : "python3";
+const windows = process.platform === "win32";
+const python = windows ? "python" : "python3";
+const isolatedPython = ["-I", "-S"];
+// Windows CI can be slow before the first byte of Python output. The test still
+// has a separate overall deadline and short budgets after the writer is ready.
+const pythonStartupMs = windows ? 15000 : 5000;
+const pythonReaderMs = windows ? 15000 : 2000;
+const pythonPublicationTestMs = windows ? 40000 : PUBLICATION_TEST_MS;
 async function pausedWriter(root, atomic, partial = false) {
   const final = join(root, "metadata.json");
   const expression = "(print('OPEN',flush=True),sys.stdin.readline(),{'child':41})[2]";
@@ -33,14 +40,17 @@ async function pausedWriter(root, atomic, partial = false) {
           "stream.close()",
         ]),
   ].join("\n");
-  const child = spawn(python, ["-c", code], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+  const child = spawn(python, [...isolatedPython, "-c", code], {
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
   const owned = observeFixtureReadiness(child, "Publication writer at " + root);
   const inputErrors = [];
   child.stdin.on("error", (error) => {
     inputErrors.push(error);
   });
   try {
-    await owned.waitForLine("READY", "interpreter-ready", 5000);
+    await owned.waitForLine("READY", "interpreter-ready", pythonStartupMs);
     child.stdin.write("open\n");
     await owned.waitForLine("OPEN", "publication-open", 2000);
     owned.assertRunning();
@@ -66,20 +76,24 @@ describe("atomic native topology metadata and persistent diagnostics", () => {
       await withFixtureCleanup(
         async () => {
           expect((await stat(writer.final)).size).toBe(partial ? 1 : 0);
-          const reader = spawnSync(
-            python,
-            ["-c", "import json,sys;json.load(open(sys.argv[1]))", writer.final],
-            { encoding: "utf8", timeout: 2000, maxBuffer: 65536, windowsHide: true },
-          );
+          const readerArgs = [
+            ...isolatedPython,
+            "-c",
+            "import json,sys;json.load(open(sys.argv[1]))",
+            writer.final,
+          ];
+          const reader = spawnSync(python, readerArgs, {
+            encoding: "utf8",
+            timeout: pythonReaderMs,
+            maxBuffer: 65536,
+            windowsHide: true,
+          });
           if (reader.error)
             throw new Error(
               "Publication reader startup/execution failed: " +
                 JSON.stringify({
-                  command: {
-                    file: python,
-                    args: ["-c", "import json,sys;json.load(open(sys.argv[1]))", writer.final],
-                  },
-                  timeoutMs: 2000,
+                  command: { file: python, args: readerArgs },
+                  timeoutMs: pythonReaderMs,
                   status: reader.status,
                   signal: reader.signal,
                   stdout: reader.stdout,
@@ -105,7 +119,7 @@ describe("atomic native topology metadata and persistent diagnostics", () => {
         },
       );
     },
-    PUBLICATION_TEST_MS,
+    pythonPublicationTestMs,
   );
   it(
     "hides a deliberately paused atomic writer until close and replace publish complete JSON",
@@ -128,7 +142,7 @@ describe("atomic native topology metadata and persistent diagnostics", () => {
         },
       );
     },
-    PUBLICATION_TEST_MS,
+    pythonPublicationTestMs,
   );
   it("persists failure stage and both original/cleanup errors before replacing the last snapshot", async () => {
     const root = await mkdtemp(join(tmpdir(), "topology-diagnostic-"));

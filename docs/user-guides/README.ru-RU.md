@@ -25,13 +25,17 @@
    openclaw plugins install ./openclaw-docwen-X.Y.Z.tgz
    ```
 
-3. **Укажите плагину путь к DocWen.** Начните с файла [`openclaw-config.example.json5`](../../openclaw-config.example.json5), в котором разрешены только инструменты чтения. Замените `plugins.entries.docwen.config.binaryPath` фактическим абсолютным путём к DocWenCLI **на вашем компьютере с Gateway**; в Linux укажите установленный исполняемый файл. В примере разрешены следующие инструменты:
+   При интерактивной установке OpenClaw предложит проверить возможности плагина.
+
+3. **Укажите плагину путь к DocWen.** Возьмите за основу [`openclaw-config.example.json5`](../../openclaw-config.example.json5). Укажите в `plugins.entries.docwen.config.binaryPath` абсолютный путь к установленному DocWenCLI на компьютере с Gateway. Добавьте в конфигурацию Gateway эти четыре инструмента DocWen для чтения.
 
    ```json5
    tools: {
-     allow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
+     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
    }
    ```
+
+   Если список `tools.allow` уже задан, добавьте эти четыре инструмента в него, чтобы сохранить действующие правила, поскольку в одной области настроек OpenClaw допускает только один из этих ключей, `allow` или `alsoAllow`.
 
    Чтобы позже разрешить конвертацию, добавьте в этот список конкретный инструмент записи, например `"docwen_convert"`. Разрешение `"docwen"` включает всю группу, в том числе все инструменты записи.
 

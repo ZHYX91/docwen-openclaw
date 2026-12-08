@@ -25,13 +25,17 @@ Các công cụ ghi hoặc thay đổi tệp **mặc định bị tắt**. Bạn
    openclaw plugins install ./openclaw-docwen-X.Y.Z.tgz
    ```
 
-3. **Chỉ cho plugin biết vị trí DocWen.** Bắt đầu với [`openclaw-config.example.json5`](../../openclaw-config.example.json5), mẫu cấu hình chỉ cho phép các công cụ đọc. Thay `plugins.entries.docwen.config.binaryPath` bằng đường dẫn tuyệt đối thực tế đến DocWenCLI trên **máy tính chạy Gateway của bạn**; trên Linux, hãy trỏ đến tệp thực thi đã cài. Danh sách công cụ được phép dùng trong mẫu là:
+   Khi cài đặt tương tác, OpenClaw sẽ yêu cầu bạn xem lại các khả năng của plugin.
+
+3. **Chỉ cho plugin biết vị trí DocWen.** Dùng [`openclaw-config.example.json5`](../../openclaw-config.example.json5) làm mẫu. Đặt `plugins.entries.docwen.config.binaryPath` thành đường dẫn tuyệt đối tới tệp thực thi DocWenCLI đã cài trên máy chạy Gateway. Thêm bốn công cụ chỉ đọc DocWen sau vào cấu hình Gateway.
 
    ```json5
    tools: {
-     allow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
+     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
    }
    ```
+
+   Nếu đã có danh sách `tools.allow`, hãy thêm bốn công cụ này vào danh sách đó để giữ nguyên các quy tắc hiện tại, vì OpenClaw chỉ chấp nhận một trong hai khóa `allow` và `alsoAllow` ở cùng phạm vi cấu hình.
 
    Khi muốn cho phép chuyển đổi, hãy thêm riêng công cụ ghi cần dùng, chẳng hạn `"docwen_convert"`, vào danh sách đó. Cho phép `"docwen"` sẽ bật cả nhóm, bao gồm mọi công cụ ghi.
 

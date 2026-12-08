@@ -114,7 +114,7 @@ export async function atomicCommitBundle(
       );
     } finally {
       if (publication.state !== "unconfirmed") {
-        await cleanupPublicationPath(root, staging, publication, options.cleanupStaging);
+        await cleanupPublicationPath(staging, publication, options.cleanupStaging);
       }
     }
   });

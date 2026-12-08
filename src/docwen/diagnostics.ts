@@ -20,6 +20,7 @@ register("invalid_request", "check_pdf_pages", ["docwen_invalid_pages"]);
 register("unsupported", "check_capabilities", [
   "docwen_capability_ambiguous",
   "docwen_capability_input_unsupported",
+  "docwen_capability_unsupported",
   "docwen_option_unsupported",
   "docwen_target_unsupported",
   "docwen_tool_unsupported",

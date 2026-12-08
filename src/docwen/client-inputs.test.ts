@@ -108,6 +108,25 @@ it.each([
 });
 
 describe("formats advertised by DocWen Machine capabilities", () => {
+  it("suggests checking capabilities when no advertised route matches the inputs and output", async () => {
+    const file = await sourceFile("png");
+    mocks.query.mockResolvedValue({ result: { capabilities: [sourceWord.result.capabilities[0]] } });
+    const result = await executeDocWenTool(
+      "docwen_convert",
+      {
+        inputs: [{ file, kind: "resource", role: "source", logicalPath: "input.png" }],
+        outputDir: path.join(path.dirname(file), "result"),
+        to: "docx",
+      },
+      {},
+    );
+    expect(result).toMatchObject({
+      error: { code: "docwen_capability_unsupported" },
+      diagnostic_summary: { recovery_action: "check_capabilities" },
+    });
+    expect(mocks.planned).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])(
     "uses ordinary Markdown and an explicit image only when the source capability is available (%s)",
     async (available) => {
@@ -226,14 +245,15 @@ describe("formats advertised by DocWen Machine capabilities", () => {
     expect(mocks.planned).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])(
+  it.each(["available", "unavailable", "missing"] as const)(
     "plans an annotated DOCX copy only with an available capability: %s",
-    async (available) => {
+    async (availability) => {
       const file = await sourceFile("docx");
       const capability = {
         ...wordCapability,
         capability_id: "validate.docx",
         operation: "validate",
+        availability,
         input_shape: {
           slots: [
             {
@@ -248,7 +268,9 @@ describe("formats advertised by DocWen Machine capabilities", () => {
         },
         options_schema: { type: "object", properties: { enable_symbol_correction: { type: "boolean" } } },
       };
-      mocks.query.mockResolvedValue({ result: { capabilities: available ? [capability] : [] } });
+      mocks.query.mockResolvedValue({
+        result: { capabilities: availability === "missing" ? [] : [capability] },
+      });
       const result = await executeDocWenTool(
         "docwen_validate_docx",
         {
@@ -258,7 +280,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
         },
         {},
       );
-      if (available) {
+      if (availability === "available") {
         expect(mocks.planned).toHaveBeenCalledWith(
           expect.objectContaining({
             capability_id: "validate.docx",
@@ -280,7 +302,10 @@ describe("formats advertised by DocWen Machine capabilities", () => {
         expect(mocks.planned).not.toHaveBeenCalled();
         expect(result).toMatchObject({
           publication: { state: "not_published" },
-          error: { code: "docwen_capability_unavailable" },
+          error: {
+            code:
+              availability === "missing" ? "docwen_capability_unsupported" : "docwen_capability_unavailable",
+          },
         });
       }
     },

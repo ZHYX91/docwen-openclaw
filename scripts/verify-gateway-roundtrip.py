@@ -11,6 +11,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 from threading import Thread
 import time
@@ -312,7 +313,7 @@ def observe_source_core_cases(url, token, work, source_core, record, evidence_di
 
 
 @contextmanager
-def conversation_provider(source, output):
+def conversation_provider(source, output, write_tools):
     """A deterministic loopback provider exercises real agent tool policy and dispatch."""
     observed = set()
 
@@ -327,9 +328,8 @@ def conversation_provider(source, output):
             tools = {tool["function"]["name"] for tool in request.get("tools", [])}
             actor = next((line for line in ("Read-only check", "Authorized check")
                           if any(m["role"] == "user" and line in str(m.get("content")) for m in messages)), None)
-            mutating = {"docwen_validate_docx", "docwen_convert", "docwen_number_markdown"}
             pending = []
-            if actor == "Read-only check" and "docwen_info" in tools and not tools & mutating:
+            if actor == "Read-only check" and "docwen_info" in tools and not tools & write_tools:
                 observed.add("readOnly")
                 delta = {"content": "Document writes are unavailable."}
             elif actor == "Authorized check" and "docwen_validate_docx" in tools:
@@ -426,6 +426,11 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
     archive = (candidate / record["package"]["name"]).resolve(strict=True)
     assert archive.parent == candidate
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == record["package"]["sha256"]
+    with tarfile.open(archive, "r:gz") as tar:
+        manifest = json.load(tar.extractfile("package/openclaw.plugin.json"))
+    plugin_tools = manifest["toolMetadata"]
+    write_tools = {name for name, metadata in plugin_tools.items() if metadata.get("optional") is True}
+    assert write_tools and "docwen_info" not in write_tools
     if evidence_dir is not None:
         evidence_dir.mkdir(parents=True, exist_ok=False)
     package = read_json(Path("package.json"))
@@ -437,6 +442,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
         conversation_provider(
             Path(temporary).resolve() / "work" / "conversation-input.docx",
             Path(temporary).resolve() / "work" / "conversation-proofread",
+            write_tools,
         ) as (provider_url, conversations),
     ):
         root = Path(temporary).resolve()
@@ -458,7 +464,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
                 "entries": {
                     "main": {"workspace": str(work)},
                     "reader": {"workspace": str(root / "reader"),
-                               "tools": {"deny": ["docwen_validate_docx", "docwen_convert", "docwen_number_markdown"]}},
+                               "tools": {"deny": sorted(write_tools)}},
                 },
             },
             "models": {"providers": {"docwen-smoke": {
@@ -469,11 +475,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
             "plugins": {"allow": ["docwen"], "entries": {"docwen": {"enabled": True, "config": {
                 "binaryPath": str(core), "language": "en_US", "readTimeoutMs": 30000, "writeTimeoutMs": 120000,
             }}}},
-            "tools": {"toolSearch": False, "allow": [
-                "docwen_info", "docwen_convert", "docwen_validate_docx",
-                "docwen_validate_markdown", "docwen_number_markdown", "docwen_inspect", "docwen_resources",
-                "docwen_split_pdf",
-            ]},
+            "tools": {"toolSearch": False, "allow": sorted(plugin_tools)},
         }), encoding="utf-8")
         env = {
             "PATH": os.environ["PATH"],

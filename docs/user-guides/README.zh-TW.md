@@ -25,13 +25,17 @@
    openclaw plugins install ./openclaw-docwen-X.Y.Z.tgz
    ```
 
-3. **設定 DocWen 的位置。** 先使用唯讀設定範例 [`openclaw-config.example.json5`](../../openclaw-config.example.json5)，將 `plugins.entries.docwen.config.binaryPath` 替換為**執行 Gateway 的電腦**上 DocWenCLI 的實際絕對路徑；Linux 上請選擇已安裝的執行檔。範例允許使用以下工具：
+   互動安裝時，OpenClaw 會請你檢視外掛能做什麼。
+
+3. **設定 DocWen 的位置。** 參考 [`openclaw-config.example.json5`](../../openclaw-config.example.json5)，把 `plugins.entries.docwen.config.binaryPath` 設為執行 Gateway 的電腦上已安裝的 DocWenCLI 的絕對路徑，再將下面四個唯讀工具加到 Gateway 設定中。
 
    ```json5
    tools: {
-     allow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
+     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
    }
    ```
+
+   如果已經設定 `tools.allow`，請把這四個工具加到原有清單，保留既有規則，因為同一層設定只能使用 `allow` 和 `alsoAllow` 其中一個。
 
    日後需要轉換檔案時，將對應的寫入工具（例如 `"docwen_convert"`）加入清單。允許 `"docwen"` 會啟用整個工具群組，包括所有寫入工具。
 

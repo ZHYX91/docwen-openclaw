@@ -396,6 +396,7 @@ describe("write tool publication results", () => {
       error: { code: "docwen_output_changed" },
       publication: { state: "not_published" },
       diagnostic_summary: { warning_codes: ["staging_cleanup_failed"] },
+      cleanup: { staging_paths: [], unconfirmed_location: true },
     });
     expect(result).not.toHaveProperty("output");
     expect(mocks.hooks.cleanupStaging).not.toHaveBeenCalled();
@@ -621,12 +622,14 @@ describe("write tool publication results", () => {
         status: "warning",
         publication: { state: "published", retry: "do_not_retry" },
         output: { preferred_artifact: output },
+        cleanup: { staging_paths: [staging], unconfirmed_location: false },
         diagnostic_summary: {
           warning_codes: ["staging_cleanup_failed"],
           recovery_action: "review_cleanup_keep_outputs",
         },
       });
       expect(JSON.stringify(result)).not.toContain("private cleanup detail");
+      expect(JSON.stringify((result as Record<string, unknown>).diagnostic_summary)).not.toContain(staging);
       expect(await readFile(output, "utf8")).toBe("# 1. Result\n");
       expect(await readFile(file, "utf8")).toBe("# Original\n");
       expect(mocks.task).toHaveBeenCalledTimes(1);

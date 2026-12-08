@@ -25,13 +25,17 @@ OpenClaw から DocWen を使って、文書のチェック、ファイルの変
    openclaw plugins install ./openclaw-docwen-X.Y.Z.tgz
    ```
 
-3. **DocWen の場所を指定します。** 読み取り専用ツールだけを許可した [`openclaw-config.example.json5`](../../openclaw-config.example.json5) を出発点にしてください。`plugins.entries.docwen.config.binaryPath` を、**自分の Gateway が動作するコンピューター**上の DocWenCLI の実際の絶対パスに置き換えます。Linux では、インストール済みの実行ファイルを指定してください。この設定例では、次のツールが許可されています。
+   対話形式でインストールすると、OpenClaw によるプラグインの機能確認が表示されます。
+
+3. **DocWen の場所を指定します。** [`openclaw-config.example.json5`](../../openclaw-config.example.json5) を参考にしてください。`plugins.entries.docwen.config.binaryPath` に、Gateway が動作するコンピューターにインストールした DocWenCLI の絶対パスを指定します。次の読み取り専用 DocWen ツール 4 つを Gateway の設定に追加します。
 
    ```json5
    tools: {
-     allow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
+     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
    }
    ```
+
+   同じ設定範囲で使えるのは `allow` と `alsoAllow` のどちらか一方なので、`tools.allow` がすでに設定されている場合は、そのリストにこの 4 つを追加して既存のルールを維持してください。
 
    後から変換を許可する場合は、`"docwen_convert"` など、使いたい書き込みツールを個別にこのリストへ追加します。`"docwen"` を許可すると、すべての書き込みツールを含むグループ全体が有効になります。
 

@@ -25,13 +25,17 @@ OpenClaw에서 DocWen으로 문서를 검사하고 파일을 변환하며 PDF와
    openclaw plugins install ./openclaw-docwen-X.Y.Z.tgz
    ```
 
-3. **플러그인에 DocWen 경로를 지정하세요.** 읽기 전용 도구만 허용한 [`openclaw-config.example.json5`](../../openclaw-config.example.json5)를 시작점으로 사용하세요. `plugins.entries.docwen.config.binaryPath`를 **내 Gateway가 실행되는 컴퓨터**의 실제 DocWenCLI 절대 경로로 바꿉니다. Linux에서는 설치된 실행 파일을 지정하세요. 이 설정 예제에서 허용하는 도구는 다음과 같습니다.
+   대화형으로 설치하면 OpenClaw에서 플러그인의 기능을 검토하라는 안내가 표시됩니다.
+
+3. **플러그인에 DocWen 경로를 지정하세요.** [`openclaw-config.example.json5`](../../openclaw-config.example.json5)를 참고하세요. `plugins.entries.docwen.config.binaryPath`에 Gateway가 실행되는 컴퓨터에 설치된 DocWenCLI 실행 파일의 절대 경로를 지정하세요. 아래의 읽기 전용 DocWen 도구 네 개를 Gateway 설정에 추가하세요.
 
    ```json5
    tools: {
-     allow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
+     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
    }
    ```
+
+   OpenClaw에서는 같은 설정 범위에 `allow`와 `alsoAllow` 중 하나만 쓸 수 있으므로, `tools.allow`가 이미 설정돼 있다면 그 목록에 이 네 도구를 추가해 기존 규칙을 유지하세요.
 
    나중에 변환을 허용하려면 `"docwen_convert"`처럼 사용할 쓰기 도구를 이 목록에 개별적으로 추가하세요. `"docwen"`을 허용하면 모든 쓰기 도구를 포함한 전체 그룹이 활성화됩니다.
 

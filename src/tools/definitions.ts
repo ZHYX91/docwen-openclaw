@@ -173,7 +173,8 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
     tool({
       name: "docwen_number_markdown",
       label: "Number Markdown headings",
-      description: "Add or remove heading numbers. Save a separate copy in a new folder.",
+      description:
+        "Add or remove heading numbers and save the Markdown file in a new folder. Relative links keep their original text; linked files stay in their original folders.",
       parameters: Type.Object(
         {
           file: pathValue(),

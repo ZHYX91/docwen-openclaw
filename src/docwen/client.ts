@@ -29,6 +29,7 @@ import { atomicCommitBundle, preflightOutputDirectory, preferredArtifact } from 
 import { hashFile, pathIdentity, samePathIdentity } from "./file-integrity.js";
 import {
   cleanupPublicationPath,
+  cleanupResult,
   newPublication,
   OutputPublicationError,
   publicationFailure,
@@ -146,6 +147,7 @@ export async function executeDocWenTool(
     operation.signal.throwIfAborted();
     return await executeTool(toolName, params, config, operation.signal);
   } catch (error) {
+    const warnings = error instanceof OutputPublicationError ? error.publication.warnings : [];
     const publication = writes
       ? error instanceof OutputPublicationError
         ? error.publication
@@ -154,10 +156,10 @@ export async function executeDocWenTool(
     const summary = diagnosticSummary({
       error: error ?? new Error("DocWen operation failed."),
       publication,
-      warnings: error instanceof OutputPublicationError ? error.publication.warnings : undefined,
+      warnings,
     });
     return {
-      ...(publication ? publicationResult(publication) : { status: "failed" }),
+      ...(publication ? publicationResult(publication) : { status: "failed", ...cleanupResult(warnings) }),
       error: { code: summary.error_code },
       diagnostic_summary: summary,
     };
@@ -495,15 +497,16 @@ async function validateMarkdown(
         issueCounts[rule as keyof typeof issueCounts]++;
       }
     }
-    await cleanupPublicationPath(execution.temporaryRoot.path, execution.temporaryRoot, cleanup);
+    await cleanupPublicationPath(execution.temporaryRoot, cleanup);
     return {
       status: cleanup.warnings.length ? "warning" : "success",
       capability_id: "validate.markdown",
       issue_counts: issueCounts,
+      ...cleanupResult(cleanup.warnings),
       diagnostic_summary: diagnosticSummary({ diagnosticCount: issues.length, warnings: cleanup.warnings }),
     };
   } catch (error) {
-    await cleanupPublicationPath(execution.temporaryRoot.path, execution.temporaryRoot, cleanup);
+    await cleanupPublicationPath(execution.temporaryRoot, cleanup);
     throw publicationFailure(error, cleanup);
   }
 }
@@ -542,19 +545,27 @@ function selectConversionCapability(
   outputMediaType: string,
   optimizationId?: string,
 ): MachineCapability {
-  const matches = capabilities.filter(
+  const advertised = capabilities.filter(
     (capability) =>
-      capability.availability !== "unavailable" &&
       (optimizationId
         ? capability.operation === "transform" && capability.optimization_id === optimizationId
         : capability.optimization_id === undefined && ["convert", "render"].includes(capability.operation)) &&
       capabilityAcceptsInputs(capability, inputs) &&
       capability.output_media_types.includes(outputMediaType),
   );
+  if (!advertised.length) {
+    throw new DocWenMachineError(
+      "docwen_capability_unsupported",
+      "DocWen does not advertise a conversion for these inputs and the requested output.",
+    );
+  }
+  const matches = advertised.filter((capability) => capability.availability !== "unavailable");
   if (matches.length !== 1) {
     throw new DocWenMachineError(
       matches.length === 0 ? "docwen_capability_unavailable" : "docwen_capability_ambiguous",
-      `No unique available DocWen conversion accepts the supplied typed inputs and produces ${outputMediaType}${optimizationId ? ` with optimization ${optimizationId}` : ""}.`,
+      matches.length === 0
+        ? "A matching DocWen conversion is installed but unavailable."
+        : "More than one available DocWen conversion matches these inputs and output.",
     );
   }
   return matches[0]!;
@@ -728,11 +739,7 @@ async function persistentTask(
       signal,
       parentAtPreflight,
     });
-    await cleanupPublicationPath(
-      execution.temporaryRoot.path,
-      execution.temporaryRoot,
-      committed.publication,
-    );
+    await cleanupPublicationPath(execution.temporaryRoot, committed.publication);
     return taskResult(
       execution.completed,
       outputDir,
@@ -742,7 +749,7 @@ async function persistentTask(
     );
   } catch (error) {
     const publication = error instanceof OutputPublicationError ? error.publication : newPublication();
-    await cleanupPublicationPath(execution.temporaryRoot.path, execution.temporaryRoot, publication);
+    await cleanupPublicationPath(execution.temporaryRoot, publication);
     throw publicationFailure(error, publication);
   }
 }
@@ -781,7 +788,13 @@ async function executeTask(
             ? selection(capabilities, inputs)
             : { capability: capabilities.find((item) => item.capability_id === selection), options };
         const capability = selected.capability;
-        if (!capability || capability.availability === "unavailable") {
+        if (!capability) {
+          throw new DocWenMachineError(
+            "docwen_capability_unsupported",
+            "DocWen does not advertise this operation.",
+          );
+        }
+        if (capability.availability === "unavailable") {
           throw new DocWenMachineError(
             "docwen_capability_unavailable",
             `DocWen capability is unavailable: ${selection}`,
@@ -811,7 +824,7 @@ async function executeTask(
     return { completed, temporaryRoot: temporaryIdentity, inputs };
   } catch (error) {
     const publication = newPublication();
-    await cleanupPublicationPath(temporaryRoot, temporaryIdentity, publication);
+    await cleanupPublicationPath(temporaryIdentity, publication);
     throw publicationFailure(error, publication);
   }
 }

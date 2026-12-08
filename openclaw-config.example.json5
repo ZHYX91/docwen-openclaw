@@ -13,7 +13,9 @@
     },
   },
   tools: {
-    // Start read-only. Add individual write tools when they are authorized.
-    allow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
+    // Append these read-only DocWen tools to your Gateway tool settings.
+    // If tools.allow is already set, add these names to the existing list.
+    // OpenClaw accepts one of allow and alsoAllow per scope.
+    alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
   },
 }

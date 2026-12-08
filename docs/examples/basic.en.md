@@ -60,6 +60,8 @@ Use `file` for the real location and `logicalPath` for the path within the docum
 
 For integrations that already provide a parsed document and a numbering plan, see the [technical reference](../technical-details.md#tool-write-behavior).
 
+The heading numbering tool writes the Markdown file to a new folder. Relative image and file links are kept as written. To open those links from the new copy, put the linked files at the same relative locations.
+
 ## Find the result or recover a write
 
 Open the files listed in `output.artifacts` and keep linked images beside the Markdown in their original folders. If several files have equal standing, `output.preferred_artifact` may be `null`.

@@ -25,13 +25,17 @@ File-changing tools are **off by default**. You choose which ones OpenClaw may u
    openclaw plugins install ./openclaw-docwen-X.Y.Z.tgz
    ```
 
-3. **Point the plugin to DocWen.** Start with the read-only [`openclaw-config.example.json5`](openclaw-config.example.json5). Replace `plugins.entries.docwen.config.binaryPath` with the actual absolute DocWenCLI path on **your Gateway host**; on Linux use the installed executable. Its tool allow list is:
+   In an interactive installation, OpenClaw asks you to review the plugin’s capabilities.
+
+3. **Point the plugin to DocWen.** Use [`openclaw-config.example.json5`](openclaw-config.example.json5) as a starting point. Set `plugins.entries.docwen.config.binaryPath` to the absolute path of the installed DocWenCLI on your Gateway computer. Add these four read-only DocWen tools to your Gateway configuration.
 
    ```json5
    tools: {
-     allow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
+     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
    }
    ```
+
+   If `tools.allow` already exists, append these four tools to that list to preserve your current policy, since OpenClaw accepts only one of `allow` and `alsoAllow` at the same scope.
 
    To authorize conversion later, add the specific write tool, such as `"docwen_convert"`, to that list. Allowing `"docwen"` enables the entire group, including all write tools.
 

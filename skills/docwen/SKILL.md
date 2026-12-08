@@ -47,9 +47,11 @@ Before calling a write tool:
 - do not retry a write automatically after it starts;
 - list every committed artifact and identify the preferred file when `output.preferred_artifact` contains a path. For peer outputs this field can be `null`.
 
-Markdown numbering writes a separate copy. Markdown proofreading reports counts by rule. Suggest running the local DocWen CLI with the report option when the user needs full findings.
+Markdown numbering saves just the updated Markdown file in a new folder. Relative links keep their original text, so opening them from the new folder requires the linked files at matching relative locations. Markdown proofreading reports counts by rule. Suggest running the local DocWen CLI with the report option when the user needs full findings.
 
 Read `status` and `publication.state` before reporting a write result. `published` results include valid output paths even when `status="warning"`; report `diagnostic_summary.warning_codes` without repeating the write. `unconfirmed` means publication could not be confirmed: preserve and report `publication.recovery`, and do not retry or delete its paths automatically. `not_published` means no new output was committed; review the reported failure before another attempt. Always honor `publication.retry`; cleanup failures never authorize another write.
+
+When `cleanup.staging_paths` lists retained temporary folders, show them to the operator for this call. If `cleanup.unconfirmed_location` is true, say that a temporary folder could not be located safely. Keep the published files and let the operator verify ownership before any cleanup.
 
 When the user needs to preview, copy or share diagnostics, show only the returned `diagnostic_summary` as JSON and use exactly that object for copying. Do not add raw errors, full tool results, reports, paths, configuration, document text or command lines. Operational output and recovery paths remain available separately for the current task; they are not part of the shareable diagnostic summary.
 
