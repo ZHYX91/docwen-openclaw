@@ -39,6 +39,8 @@ Linux で出力先のファイルシステムが未対応と表示された場�
 
 **Markdown の画像：** Markdown → Word では、まず `docwen_info` で `convert.markdown_source.to_docx` が使えるか確認してください。Markdown を `source` 文書として、参照する画像をそれぞれ `linked_resource` として渡し、`logicalPath` を本文に書かれた画像パスと一致させます。実ファイルは Gateway のコンピューター上に必要で、隣接フォルダーは自動検索されません。`keepImages`、`ocr`、`ocrLanguage` は、選んだ機能が明示的に対応する場合だけ指定してください。
 
+`docwen_validate_markdown` はルールごとの指摘件数を表示します。詳しい JSON レポートを保存するには、Gateway が動作するコンピューターのターミナルで `DocWenCLI validate input.md --report report.json` を実行します。`DocWenCLI` が見つからない場合は、`binaryPath` に設定した実行ファイルのフルパスを使ってください。Windows PowerShell では、引用符で囲んだ実行ファイルのパスの前に `&` を付けます。
+
 ## 仕組み
 
 OpenClaw はローカルの DocWen 実行ファイルを呼び出します。ファイルをチェックしても元のファイルは変わりません。変換や結合では出力フォルダーを指定します。プラグインは結果を検証してから保存し、結果を確認できなかった書き込みを自動で繰り返すことはありません。

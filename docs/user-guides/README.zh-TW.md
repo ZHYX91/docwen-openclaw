@@ -39,6 +39,8 @@
 
 **Markdown 裡的圖片：** 將 Markdown 轉成 Word 前，先用 `docwen_info` 確認有 `convert.markdown_source.to_docx` 功能。將 Markdown 當成 `source` 文件，每張引用圖片分別以 `linked_resource` 提供，並讓 `logicalPath` 與原文中的圖片路徑對應。實體檔案必須位於 Gateway 電腦；外掛不會自動搜尋相鄰圖片。只有所選功能明確支援時才加入 `keepImages`、`ocr` 或 `ocrLanguage`，不要為一般圖片嵌入自行加上這些選項。
 
+`docwen_validate_markdown` 會依規則統計問題數量。若要查看每項問題的詳細資訊，請在執行 Gateway 的電腦上開啟終端機，執行 `DocWenCLI validate input.md --report report.json`，將報告儲存為 JSON 檔案。如果終端機找不到 `DocWenCLI`，請使用 `binaryPath` 中設定的執行檔完整路徑。在 Windows PowerShell 中，請將路徑以引號括起，並在前面加上 `&`。
+
 ## 運作方式
 
 OpenClaw 呼叫本機的 DocWen 執行檔。檢查檔案時會保留原始檔案。轉換或合併檔案時，請選擇輸出資料夾。外掛會在儲存前驗證結果，且不會自動重試結果不明的寫入。

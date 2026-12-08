@@ -39,6 +39,8 @@ Wenn das Plugin unter Linux meldet, dass das Dateisystem des Ausgabeordners nich
 
 **Bilder in Markdown:** Prüfen Sie vor Markdown → Word mit `docwen_info`, ob `convert.markdown_source.to_docx` verfügbar ist. Geben Sie Markdown als `source`-Dokument und jedes eingebundene Bild einzeln als `linked_resource` an. Der `logicalPath` muss dem Bildpfad im Markdown entsprechen; die Dateien müssen auf dem Gateway-Rechner liegen. Das Plugin sucht nicht in benachbarten Ordnern. Verwenden Sie `keepImages`, `ocr` und `ocrLanguage` nur, wenn die gewählte Funktion diese Optionen tatsächlich anbietet.
 
+`docwen_validate_markdown` zeigt die Anzahl der Befunde pro Regel. Für einen ausführlichen JSON-Bericht führen Sie `DocWenCLI validate input.md --report report.json` in einem Terminal auf dem Gateway-Rechner aus. Falls die Shell `DocWenCLI` nicht findet, verwenden Sie den vollständigen Programmpfad aus `binaryPath`. Stellen Sie in Windows PowerShell dem in Anführungszeichen gesetzten Programmpfad ein `&` voran.
+
 ## So funktioniert es
 
 OpenClaw ruft das lokal installierte DocWen-Programm auf. Das Prüfen einer Datei lässt sie unverändert. Zum Konvertieren oder Zusammenführen wählen Sie einen Ausgabeordner. Das Plugin prüft die Ergebnisse vor dem Speichern und wiederholt einen Schreibvorgang mit ungewissem Ausgang nicht automatisch.

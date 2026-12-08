@@ -43,7 +43,7 @@ On Linux, if the plugin reports that the output filesystem is unsupported, choos
 
 **Markdown with images:** For Markdown → Word, first inspect the available `convert.markdown_source.to_docx` capability with `docwen_info`. Provide the Markdown as a `source` document and each linked image explicitly as a `linked_resource`, with a `logicalPath` matching the link written in the Markdown. All physical file paths must be on the Gateway computer. The plugin does not search neighboring folders for images. Add `keepImages`, `ocr`, or `ocrLanguage` only if the selected capability advertises that option; don't add them just to request ordinary embedded images.
 
-To save a complete Markdown proofreading report on the Gateway computer, run the local DocWen command `DocWenCLI validate input.md --report report.json`. The plugin returns counts by rule.
+`docwen_validate_markdown` shows how many findings each rule produced. For a detailed JSON report, run `DocWenCLI validate input.md --report report.json` in a terminal on the Gateway computer. If your shell cannot find `DocWenCLI`, use the full executable path configured in `binaryPath`. In Windows PowerShell, put `&` before the quoted executable path.
 
 To disable the plugin, run `openclaw plugins disable docwen`. Its output files stay in the folders you chose.
 
