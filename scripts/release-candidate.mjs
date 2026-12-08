@@ -150,6 +150,15 @@ export function artifactAttempt(artifact) {
   return { kind: match[1], runId: Number(match[2]), attempt: Number(match[3]) };
 }
 
+export function artifactHandoff(label, id, digest) {
+  if (label !== "Candidate" && label !== "Publication") throw new Error("candidate_handoff_label_invalid");
+  if (!/^[1-9][0-9]*$/u.test(id ?? "") || !positive(Number(id)))
+    throw new Error("candidate_artifact_id_invalid");
+  const hex = /^(?:sha256:)?([0-9a-f]{64})$/u.exec(digest ?? "")?.[1];
+  if (!hex) throw new Error("candidate_artifact_digest_invalid");
+  return `${label} artifact ID: ${id}\n\n${label} artifact digest: sha256:${hex}\n`;
+}
+
 export function validateArtifactTransport(
   artifact,
   run,
@@ -272,6 +281,10 @@ function output(values) {
 async function main() {
   const [mode, directory, destination, pinFile] = process.argv.slice(2);
   const env = process.env;
+  if (mode === "handoff" && process.argv.length === 4) {
+    appendFileSync(env.GITHUB_STEP_SUMMARY, artifactHandoff(directory, env.ARTIFACT_ID, env.ARTIFACT_DIGEST));
+    return;
+  }
   if (mode === "artifact" && process.argv.length === 3) {
     const api = githubApi(env.GITHUB_REPOSITORY, env.GH_TOKEN);
     const id = Number(env.CANDIDATE_ARTIFACT_ID);
@@ -323,7 +336,7 @@ async function main() {
     candidate = assembleCandidate(directory, destination, pinFile);
   } else
     throw new Error(
-      "usage:release-candidate.mjs artifact|record|verify|assemble [directory] [destination pin]",
+      "usage:release-candidate.mjs handoff <Candidate|Publication> or artifact|record|verify|assemble [directory] [destination pin]",
     );
   output({
     version: candidate.record.version,

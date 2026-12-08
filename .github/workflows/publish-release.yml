@@ -42,7 +42,6 @@ jobs:
     name: Prepare or reuse the exact plugin candidate
     outputs:
       artifact_id: ${{ steps.build.outputs.artifact-id }}
-      artifact_digest: ${{ steps.build.outputs.artifact-digest }}
       version: ${{ steps.record.outputs.version || steps.reuse.outputs.version }}
       source_commit: ${{ steps.record.outputs.source_commit || steps.reuse.outputs.source_commit }}
       source_ref: ${{ steps.record.outputs.source_ref || steps.reuse.outputs.source_ref }}
@@ -147,13 +146,10 @@ jobs:
           overwrite: false
           retention-days: 30
       - name: Record the candidate handoff
-        shell: bash
         env:
           ARTIFACT_ID: ${{ steps.build.outputs.artifact-id }}
           ARTIFACT_DIGEST: ${{ steps.build.outputs.artifact-digest }}
-        run: |
-          echo "Candidate artifact ID: $ARTIFACT_ID" >> "$GITHUB_STEP_SUMMARY"
-          echo "Candidate artifact digest: $ARTIFACT_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+        run: node scripts/release-candidate.mjs handoff Candidate
 
   resolve-docwen:
     if: inputs.mode != 'candidate' && inputs.mode != 'publish'
@@ -287,9 +283,6 @@ jobs:
     needs: [build-release, resolve-docwen, packaged-docwen]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    outputs:
-      artifact_id: ${{ steps.publication.outputs.artifact-id }}
-      artifact_digest: ${{ steps.publication.outputs.artifact-digest }}
     steps:
       - name: Check out the verified assembly implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -330,9 +323,7 @@ jobs:
         env:
           ARTIFACT_ID: ${{ steps.publication.outputs.artifact-id }}
           ARTIFACT_DIGEST: ${{ steps.publication.outputs.artifact-digest }}
-        run: |
-          echo "Publication artifact ID: $ARTIFACT_ID" >> "$GITHUB_STEP_SUMMARY"
-          echo "Publication artifact digest: $ARTIFACT_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+        run: node scripts/release-candidate.mjs handoff Publication
 
   publish:
     if: >-

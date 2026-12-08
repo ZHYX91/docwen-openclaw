@@ -8,6 +8,7 @@ import {
   CANDIDATE_FILE,
   RELEASE_WORKFLOW_PATH,
   artifactAttempt,
+  artifactHandoff,
   assembleCandidate,
   assertSourceAccepted,
   loadCandidate,
@@ -29,6 +30,17 @@ afterEach(() => {
   for (const directory of roots.splice(0)) rmSync(directory, { recursive: true });
 });
 const canonical = (value) => `${JSON.stringify(value)}\n`;
+
+it("writes a digest the next dispatch accepts from either upload output format", () => {
+  const hex = "a".repeat(64);
+  expect(artifactHandoff("Candidate", "41", hex)).toBe(
+    `Candidate artifact ID: 41\n\nCandidate artifact digest: sha256:${hex}\n`,
+  );
+  expect(artifactHandoff("Publication", "42", `sha256:${hex}`)).toBe(
+    `Publication artifact ID: 42\n\nPublication artifact digest: sha256:${hex}\n`,
+  );
+  expect(() => artifactHandoff("Candidate", "41", "wrong")).toThrow("candidate_artifact_digest_invalid");
+});
 
 describe("one candidate from build through publication", () => {
   it("adds the Core pin without changing the original archive or source record, including recovery", () => {
