@@ -249,7 +249,14 @@ describe("capability-driven conversion options", () => {
         "text/markdown",
         "public-optimizer",
       ),
-    ).toThrow(expect.objectContaining({ code: "docwen_capability_unavailable" }));
+    ).toThrow(
+      expect.objectContaining({
+        code:
+          change.availability === "unavailable"
+            ? "docwen_capability_unavailable"
+            : "docwen_capability_unsupported",
+      }),
+    );
   });
 
   it("rejects ambiguous optimizers", () => {
