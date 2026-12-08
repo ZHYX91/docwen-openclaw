@@ -6,18 +6,24 @@ import { DocWenMachineError, type ValidatedArtifactBundle } from "./machine-clie
 import { assertCopiedArtifact } from "./file-integrity.js";
 import { isFullyQualifiedHostPath } from "./path.js";
 import { acquireOutputLock } from "./output-lock.js";
-import { preflightPublication } from "./output-preflight.js";
+import { findOutputParent, preflightPublication } from "./output-preflight.js";
 import { assertDirectoryPublicationSupported, publishPathNoReplace } from "./publish-path.js";
 import {
+  assertDirectoryIdentity,
   cleanupPublicationPath,
   errorMessage,
   isErrno,
   newPublication,
+  outputDirectoryChanged,
   publicationFailure,
+  readDirectoryIdentity,
+  rethrowDirectoryChange,
+  type DirectoryIdentity,
   type Publication,
 } from "./publication.js";
 
-type CommitHooks = Readonly<{
+type CommitOptions = Readonly<{
+  parentAtPreflight?: DirectoryIdentity;
   beforeSwap?: () => Promise<void> | void;
   cleanupStaging?: (staging: string) => Promise<void>;
   signal?: AbortSignal;
@@ -26,7 +32,10 @@ type CommitHooks = Readonly<{
 type BundlePaths = { artifactPaths: string[]; preferredArtifactPath: string | null };
 export type Published<T> = { value: T; publication: Publication };
 
-export async function preflightOutputDirectory(destination: string, signal?: AbortSignal): Promise<void> {
+export async function preflightOutputDirectory(
+  destination: string,
+  signal?: AbortSignal,
+): Promise<DirectoryIdentity> {
   assertSafeDestination(destination);
   assertDirectoryPublicationSupported();
   let existing;
@@ -38,13 +47,13 @@ export async function preflightOutputDirectory(destination: string, signal?: Abo
   if (existing) {
     throw new DocWenMachineError("docwen_output_exists", "Choose a new output directory.");
   }
-  await preflightPublication(destination, "directory", signal);
+  return preflightPublication(destination, "directory", signal);
 }
 
 export async function atomicCommitBundle(
   bundle: ValidatedArtifactBundle,
   destination: string,
-  hooks: CommitHooks = {},
+  options: CommitOptions = {},
 ): Promise<Published<BundlePaths>> {
   assertSafeDestination(destination);
   const preferred = preferredArtifact(bundle);
@@ -55,25 +64,39 @@ export async function atomicCommitBundle(
       ? path.join(destination, ...artifactCommitPath(preferred).split("/"))
       : null,
   };
-  await mkdir(path.dirname(destination), { recursive: true });
-  return withDestinationLock(destination, async (publication, assertHeld) => {
-    const root = await mkdtemp(path.join(path.dirname(destination), ".docwen-"));
+  const anchor = options.parentAtPreflight ?? (await findOutputParent(destination));
+  const parent = await prepareOutputParent(destination, anchor, options.signal);
+  const finalPath = path.join(parent.canonicalPath, path.basename(destination));
+  const assertParentUnchanged = async () => {
+    await assertDirectoryIdentity(anchor);
+    if (anchor !== parent) await assertDirectoryIdentity(parent);
+  };
+  return withDestinationLock(finalPath, assertParentUnchanged, async (publication, assertHeld) => {
+    const root = await mkdtemp(path.join(parent.canonicalPath, ".docwen-")).catch(rethrowDirectoryChange);
     const candidate = path.join(root, "candidate");
+    let staging: DirectoryIdentity | undefined;
     let publishing = false;
     try {
+      staging = await readDirectoryIdentity(root).catch(rethrowDirectoryChange);
+      await assertParentUnchanged();
       await mkdir(candidate);
+      const candidateIdentity = await readDirectoryIdentity(candidate);
       for (const [index, artifact] of bundle.artifacts.entries()) {
-        hooks.signal?.throwIfAborted();
+        options.signal?.throwIfAborted();
         const target = path.join(candidate, ...paths[index]!.split("/"));
         await mkdir(path.dirname(target), { recursive: true });
         await copyFile(artifact.absolutePath, target, fsConstants.COPYFILE_EXCL);
-        await assertCopiedArtifact(target, artifact.size_bytes, artifact.sha256, hooks.signal);
+        await assertCopiedArtifact(target, artifact.size_bytes, artifact.sha256, options.signal);
       }
-      await hooks.beforeSwap?.();
-      hooks.signal?.throwIfAborted();
+      await options.beforeSwap?.();
+      options.signal?.throwIfAborted();
+      await assertDirectoryIdentity(staging);
+      await assertDirectoryIdentity(candidateIdentity);
+      await assertParentUnchanged();
+      options.signal?.throwIfAborted();
       assertHeld();
       publishing = true;
-      await publishPathNoReplace(candidate, destination, "directory");
+      await publishPathNoReplace(candidate, finalPath, "directory");
       publication.state = "published";
       publication.retry = "do_not_retry";
       return value;
@@ -91,10 +114,36 @@ export async function atomicCommitBundle(
       );
     } finally {
       if (publication.state !== "unconfirmed") {
-        await cleanupPublicationPath(root, publication, "staging_cleanup_failed", hooks.cleanupStaging);
+        await cleanupPublicationPath(root, staging, publication, options.cleanupStaging);
       }
     }
   });
+}
+
+async function prepareOutputParent(
+  destination: string,
+  anchor: DirectoryIdentity,
+  signal?: AbortSignal,
+): Promise<DirectoryIdentity> {
+  const relative = path.relative(anchor.path, path.dirname(destination));
+  const names = relative ? relative.split(path.sep) : [];
+  if (path.isAbsolute(relative) || names[0] === "..") throw outputDirectoryChanged();
+
+  let parent = anchor;
+  await assertDirectoryIdentity(anchor);
+  for (const name of names) {
+    signal?.throwIfAborted();
+    await assertDirectoryIdentity(parent);
+    const directory = path.join(parent.canonicalPath, name);
+    try {
+      await mkdir(directory);
+    } catch (error) {
+      if (!isErrno(error, "EEXIST")) rethrowDirectoryChange(error);
+    }
+    parent = await readDirectoryIdentity(directory).catch(rethrowDirectoryChange);
+    if (path.relative(parent.canonicalPath, directory) !== "") throw outputDirectoryChanged();
+  }
+  return parent;
 }
 
 function definiteNoWrite(error: unknown): boolean {
@@ -122,6 +171,7 @@ function definiteNoWrite(error: unknown): boolean {
 
 async function withDestinationLock<T>(
   destination: string,
+  assertParentUnchanged: () => Promise<void>,
   body: (publication: Publication, assertHeld: () => void) => Promise<T>,
 ): Promise<Published<T>> {
   const publication = newPublication();
@@ -129,6 +179,9 @@ async function withDestinationLock<T>(
   try {
     lock = await acquireOutputLock(destination);
   } catch (error) {
+    await assertParentUnchanged().catch((changed: unknown) => {
+      throw publicationFailure(changed, publication);
+    });
     throw publicationFailure(
       new DocWenMachineError(
         isErrno(error, "EADDRINUSE") ? "docwen_output_busy" : "docwen_output_lock_failed",
@@ -142,6 +195,7 @@ async function withDestinationLock<T>(
   }
   try {
     lock.assertHeld();
+    await assertParentUnchanged();
     return { value: await body(publication, () => lock.assertHeld()), publication };
   } catch (error) {
     throw publicationFailure(error, publication);

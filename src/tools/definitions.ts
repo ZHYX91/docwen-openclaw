@@ -2,7 +2,7 @@ import { Type } from "typebox";
 import type { DefineToolPluginOptions, ToolPluginExecutionContext } from "openclaw/plugin-sdk/tool-plugin";
 
 import type { docwenConfigSchema, DocWenPluginConfig } from "../config.js";
-import { executeDocWenTool } from "../docwen/client.js";
+import { executeDocWenTool, MAX_PDF_PAGE_EXPRESSION_LENGTH } from "../docwen/client.js";
 
 type DefineTools = DefineToolPluginOptions<typeof docwenConfigSchema>["tools"];
 type DefineTool = Parameters<DefineTools>[0];
@@ -210,6 +210,7 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
           file: pathValue(),
           pages: Type.String({
             minLength: 1,
+            maxLength: MAX_PDF_PAGE_EXPRESSION_LENGTH,
             pattern: "^[0-9,\\-]+$",
             description: "One-based pages or ranges such as 1,3-5. Leave at least one page unselected.",
           }),

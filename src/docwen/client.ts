@@ -33,6 +33,8 @@ import {
   OutputPublicationError,
   publicationFailure,
   publicationResult,
+  readDirectoryIdentity,
+  type DirectoryIdentity,
   type Publication,
 } from "./publication.js";
 
@@ -77,6 +79,9 @@ const INPUT_MEDIA_TYPES: Readonly<Record<string, string>> = {
 };
 
 const MAX_REPORT_BYTES = 16 * 1024 * 1024;
+export const MAX_PDF_PAGE_EXPRESSION_LENGTH = 4096;
+const MAX_PDF_PAGE_TERMS = 1024;
+const MAX_PDF_PAGES = 100_000;
 const MACHINE_INPUT_ROLES: readonly MachineInputRole[] = [
   "source",
   "linked_resource",
@@ -99,7 +104,7 @@ type InputSpec = {
 type TaskExecution = {
   inputs: MachineInputHandle[];
   completed: MachineTaskCompleted;
-  temporaryRoot: string;
+  temporaryRoot: DirectoryIdentity;
 };
 
 type CapabilitySelection =
@@ -490,7 +495,7 @@ async function validateMarkdown(
         issueCounts[rule as keyof typeof issueCounts]++;
       }
     }
-    await cleanupPublicationPath(execution.temporaryRoot, cleanup, "staging_cleanup_failed");
+    await cleanupPublicationPath(execution.temporaryRoot.path, execution.temporaryRoot, cleanup);
     return {
       status: cleanup.warnings.length ? "warning" : "success",
       capability_id: "validate.markdown",
@@ -498,7 +503,7 @@ async function validateMarkdown(
       diagnostic_summary: diagnosticSummary({ diagnosticCount: issues.length, warnings: cleanup.warnings }),
     };
   } catch (error) {
-    await cleanupPublicationPath(execution.temporaryRoot, cleanup, "staging_cleanup_failed");
+    await cleanupPublicationPath(execution.temporaryRoot.path, execution.temporaryRoot, cleanup);
     throw publicationFailure(error, cleanup);
   }
 }
@@ -715,12 +720,19 @@ async function persistentTask(
   signal?: AbortSignal,
 ): Promise<JsonObject> {
   const outputDir = requiredAbsolutePath(params, "outputDir");
-  await preflightOutputDirectory(outputDir, signal);
+  const parentAtPreflight = await preflightOutputDirectory(outputDir, signal);
   const preparedInputs = await buildInputHandles(inputs, signal);
   const execution = await executeTask(binaryPath, selection, inputs, options, config, signal, preparedInputs);
   try {
-    const committed = await atomicCommitBundle(execution.completed.bundle, outputDir, { signal });
-    await cleanupPublicationPath(execution.temporaryRoot, committed.publication, "staging_cleanup_failed");
+    const committed = await atomicCommitBundle(execution.completed.bundle, outputDir, {
+      signal,
+      parentAtPreflight,
+    });
+    await cleanupPublicationPath(
+      execution.temporaryRoot.path,
+      execution.temporaryRoot,
+      committed.publication,
+    );
     return taskResult(
       execution.completed,
       outputDir,
@@ -730,7 +742,7 @@ async function persistentTask(
     );
   } catch (error) {
     const publication = error instanceof OutputPublicationError ? error.publication : newPublication();
-    await cleanupPublicationPath(execution.temporaryRoot, publication, "staging_cleanup_failed");
+    await cleanupPublicationPath(execution.temporaryRoot.path, execution.temporaryRoot, publication);
     throw publicationFailure(error, publication);
   }
 }
@@ -747,8 +759,10 @@ async function executeTask(
   const inputs = preparedInputs ?? (await buildInputHandles(inputSpecs, signal));
   signal?.throwIfAborted();
   const temporaryRoot = await mkdtemp(path.join(tmpdir(), "docwen-openclaw-task-"));
-  const stagingRoot = path.join(temporaryRoot, "output");
+  let temporaryIdentity: DirectoryIdentity | undefined;
   try {
+    temporaryIdentity = await readDirectoryIdentity(temporaryRoot);
+    const stagingRoot = path.join(temporaryIdentity.canonicalPath, "output");
     await mkdir(stagingRoot);
     signal?.throwIfAborted();
     const completed = await runDocWenMachineTask({
@@ -794,10 +808,10 @@ async function executeTask(
         };
       },
     });
-    return { completed, temporaryRoot, inputs };
+    return { completed, temporaryRoot: temporaryIdentity, inputs };
   } catch (error) {
     const publication = newPublication();
-    await cleanupPublicationPath(temporaryRoot, publication, "staging_cleanup_failed");
+    await cleanupPublicationPath(temporaryRoot, temporaryIdentity, publication);
     throw publicationFailure(error, publication);
   }
 }
@@ -1127,28 +1141,38 @@ function targetMediaType(target: string): string {
 }
 
 function parsePageSelection(value: string): number[] {
-  if (!/^[0-9,-]+$/u.test(value)) {
+  if (value.length > MAX_PDF_PAGE_EXPRESSION_LENGTH || !/^[0-9,-]+$/u.test(value)) {
     throw new DocWenMachineError(
       "docwen_invalid_pages",
-      "PDF pages must contain only numbers, commas, and ranges.",
+      "Enter a page selection of at most 4096 characters using only numbers, commas, and ranges.",
     );
   }
-  const pages: number[] = [];
-  const seen = new Set<number>();
-  for (const part of value.split(",")) {
+  const parts = value.split(",");
+  if (parts.length > MAX_PDF_PAGE_TERMS)
+    throw new DocWenMachineError(
+      "docwen_invalid_pages",
+      "Use at most 1024 pages or ranges in the expression.",
+    );
+  let pageCount = 0;
+  const ranges = parts.map((part) => {
     const match = /^(\d+)(?:-(\d+))?$/u.exec(part);
     if (!match) throw new DocWenMachineError("docwen_invalid_pages", `Invalid PDF page selection: ${part}`);
     const start = Number(match[1]);
     const end = match[2] ? Number(match[2]) : start;
-    if (
-      !Number.isSafeInteger(start) ||
-      !Number.isSafeInteger(end) ||
-      start < 1 ||
-      end < start ||
-      end - start > 100_000
-    ) {
+    if (start < 1 || end < start || end > MAX_PDF_PAGES) {
       throw new DocWenMachineError("docwen_invalid_pages", `Invalid PDF page range: ${part}`);
     }
+    pageCount += end - start + 1;
+    if (pageCount > MAX_PDF_PAGES)
+      throw new DocWenMachineError(
+        "docwen_invalid_pages",
+        "The selection exceeds the 100,000-page split limit.",
+      );
+    return { start, end };
+  });
+  const pages: number[] = [];
+  const seen = new Set<number>();
+  for (const { start, end } of ranges) {
     for (let page = start; page <= end; page += 1) {
       if (seen.has(page))
         throw new DocWenMachineError("docwen_invalid_pages", `PDF page is selected twice: ${page}`);

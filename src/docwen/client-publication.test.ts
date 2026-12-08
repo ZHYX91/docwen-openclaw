@@ -1,5 +1,15 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, realpath, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  readdir,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -280,6 +290,151 @@ describe("write tool publication results", () => {
     });
     expect(mocks.task).not.toHaveBeenCalled();
     expect(await readFile(file, "utf8")).toBe("# Original\n");
+  });
+
+  it("creates missing parent directories after Core finishes and publishes the artifact", async () => {
+    const file = await input();
+    const firstParent = path.join(path.dirname(file), "new");
+    const outputDir = path.join(firstParent, "nested", "result");
+    const originalTask = mocks.task.getMockImplementation()!;
+    mocks.task.mockImplementationOnce(async (options) => {
+      await expect(readdir(firstParent)).rejects.toMatchObject({ code: "ENOENT" });
+      return originalTask(options);
+    });
+
+    const result = await executeDocWenTool(
+      "docwen_number_markdown",
+      { file, operation: "add", outputDir },
+      {},
+    );
+    expect(result).toMatchObject({ status: "success", publication: { state: "published" } });
+    await expect(readFile(path.join(outputDir, "result.md"), "utf8")).resolves.toBe("# 1. Result\n");
+  });
+
+  it("rejects a parent replaced while Core runs before creating lower directories", async () => {
+    const file = await input();
+    const parent = path.join(path.dirname(file), "parent");
+    const displaced = path.join(path.dirname(file), "displaced");
+    await mkdir(parent);
+    await writeFile(path.join(parent, "original.txt"), "original directory");
+    const originalTask = mocks.task.getMockImplementation()!;
+    mocks.task.mockImplementationOnce(async (options) => {
+      const result = await originalTask(options);
+      await rename(parent, displaced);
+      await mkdir(parent);
+      await writeFile(path.join(parent, "foreign.txt"), "replacement directory");
+      return result;
+    });
+
+    const outputDir = path.join(parent, "new", "nested", "result");
+    const result = await executeDocWenTool(
+      "docwen_number_markdown",
+      { file, operation: "add", outputDir },
+      {},
+    );
+    expect(result).toMatchObject({
+      status: "failed",
+      error: { code: "docwen_output_changed" },
+      publication: { state: "not_published" },
+    });
+    expect(result).not.toHaveProperty("output");
+    expect(await readdir(parent)).toEqual(["foreign.txt"]);
+    expect(await readdir(displaced)).toEqual(["original.txt"]);
+  });
+
+  it("rejects a link inserted into the missing parent path while Core runs", async () => {
+    const file = await input();
+    const linked = path.join(path.dirname(file), "linked");
+    const external = path.join(path.dirname(file), "elsewhere");
+    await mkdir(external);
+    const originalTask = mocks.task.getMockImplementation()!;
+    mocks.task.mockImplementationOnce(async (options) => {
+      const result = await originalTask(options);
+      await symlink(external, linked, process.platform === "win32" ? "junction" : "dir");
+      return result;
+    });
+
+    const outputDir = path.join(linked, "new", "result");
+    const result = await executeDocWenTool(
+      "docwen_number_markdown",
+      { file, operation: "add", outputDir },
+      {},
+    );
+    expect(result).toMatchObject({
+      status: "failed",
+      error: { code: "docwen_output_changed" },
+      publication: { state: "not_published" },
+    });
+    expect(result).not.toHaveProperty("output");
+    expect(await readdir(external)).toEqual([]);
+  });
+
+  it("rechecks a newly created parent and preserves a foreign staging directory before publication", async () => {
+    const file = await input();
+    const parent = path.join(path.dirname(file), "new-parent");
+    const displaced = path.join(path.dirname(file), "displaced");
+    const outputDir = path.join(parent, "result");
+    let stagingName = "";
+    mocks.hooks.beforeSwap = async () => {
+      const entries = await readdir(parent);
+      expect(entries).toHaveLength(1);
+      stagingName = entries[0]!;
+      await rename(parent, displaced);
+      await mkdir(parent);
+      await mkdir(path.join(parent, stagingName));
+      await writeFile(path.join(parent, stagingName, "foreign.txt"), "leave this alone");
+    };
+    mocks.hooks.cleanupStaging = vi.fn(async () => {});
+
+    const result = await executeDocWenTool(
+      "docwen_number_markdown",
+      { file, operation: "add", outputDir },
+      {},
+    );
+    expect(result).toMatchObject({
+      status: "failed",
+      error: { code: "docwen_output_changed" },
+      publication: { state: "not_published" },
+      diagnostic_summary: { warning_codes: ["staging_cleanup_failed"] },
+    });
+    expect(result).not.toHaveProperty("output");
+    expect(mocks.hooks.cleanupStaging).not.toHaveBeenCalled();
+    expect(await readdir(parent)).toEqual([stagingName]);
+    await expect(readFile(path.join(parent, stagingName, "foreign.txt"), "utf8")).resolves.toBe(
+      "leave this alone",
+    );
+    await expect(readFile(path.join(displaced, stagingName, "candidate", "result.md"), "utf8")).resolves.toBe(
+      "# 1. Result\n",
+    );
+  });
+
+  it("does not remove an unrelated directory substituted for Core staging", async () => {
+    const file = await input();
+    const displaced = path.join(path.dirname(file), "displaced-core");
+    const originalTask = mocks.task.getMockImplementation()!;
+    let temporaryRoot = "";
+    mocks.task.mockImplementationOnce(async (options) => {
+      await originalTask(options);
+      temporaryRoot = path.dirname(options.request.output.staging_root.path);
+      await rename(temporaryRoot, displaced);
+      await mkdir(temporaryRoot);
+      roots.push(temporaryRoot);
+      await writeFile(path.join(temporaryRoot, "foreign.txt"), "leave this alone");
+      throw new DocWenMachineError("docwen_machine_protocol_error", "Core did not finish.");
+    });
+
+    const outputDir = path.join(path.dirname(file), "result");
+    const result = await executeDocWenTool(
+      "docwen_number_markdown",
+      { file, operation: "add", outputDir },
+      {},
+    );
+    expect(result).toMatchObject({
+      status: "failed",
+      publication: { state: "not_published" },
+      diagnostic_summary: { warning_codes: ["staging_cleanup_failed"] },
+    });
+    await expect(readFile(path.join(temporaryRoot, "foreign.txt"), "utf8")).resolves.toBe("leave this alone");
   });
 
   it("rejects an unsupported filesystem before running Core", async () => {

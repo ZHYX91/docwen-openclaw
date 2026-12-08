@@ -35,7 +35,7 @@ The plugin starts a local DocWen process for each request. Read-only checks do n
 
 ## Tool write behavior
 
-The write tools require a new absolute `outputDir`. On Windows, use a drive-qualified path such as `C:\Reports\result` or a complete UNC path such as `\\server\share\result` for inputs, outputs, and `binaryPath`. The plugin checks the destination before starting Core and commits the verified bundle with an atomic no-replace operation. Concurrent writers cannot replace the result, and each copied artifact is revalidated before publication.
+The write tools require a new absolute `outputDir`. On Windows, use a drive-qualified path such as `C:\Reports\result` or a complete UNC path such as `\\server\share\result` for inputs, outputs, and `binaryPath`. The plugin checks the destination before starting Core and commits the verified bundle with an atomic no-replace operation. Concurrent writers cannot replace the result, and each copied artifact is revalidated before publication. The plugin remembers the nearest existing parent at preflight and checks directory identities again before creating missing parents and before publication. If the parent was replaced or a link appeared in the missing path, it stops with `docwen_output_changed`. These path checks and the atomic no-replace operation are separate system calls.
 
 Publication preserves newly appearing targets. Windows uses native directory rename semantics; Linux x64 uses the included minimal Node-API component for `renameat2(RENAME_NOREPLACE)`. Unsupported filesystems fail explicitly. See [the component's source and build instructions](../native/README.md).
 

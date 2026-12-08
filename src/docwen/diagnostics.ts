@@ -12,11 +12,11 @@ register("invalid_request", "check_inputs", [
   "docwen_invalid_logical_path",
   "docwen_duplicate_input",
   "docwen_duplicate_logical_path",
-  "docwen_invalid_pages",
   "docwen_path_not_absolute",
   "docwen_input_not_regular_file",
   "docwen_number_remove_rejects_scheme",
 ]);
+register("invalid_request", "check_pdf_pages", ["docwen_invalid_pages"]);
 register("unsupported", "check_capabilities", [
   "docwen_capability_ambiguous",
   "docwen_capability_input_unsupported",

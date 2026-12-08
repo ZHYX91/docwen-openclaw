@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import plugin from "./index.js";
 import { executeDocWenTool } from "./docwen/client.js";
 
-vi.mock("./docwen/client.js", () => ({ executeDocWenTool: vi.fn(async () => "ok") }));
+vi.mock(import("./docwen/client.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  executeDocWenTool: vi.fn(async () => "ok"),
+}));
 
 type PluginApi = Parameters<typeof plugin.register>[0];
 
@@ -103,6 +106,9 @@ describe("public OpenClaw entry point", () => {
 
   it("keeps output placement guidance on the registered split tool", () => {
     const split = registerTools().find(({ tool }) => tool.name === "docwen_split_pdf")!.tool;
+    const request = { file: "/inputs/note.pdf", pages: "1,3-5", outputDir: "/results/pages" };
+    expect(Check(split.parameters, request)).toBe(true);
+    expect(Check(split.parameters, { ...request, pages: "1".repeat(4097) })).toBe(false);
     const output = (split.parameters as TSchema & { properties: { outputDir: { description: string } } })
       .properties.outputDir;
     expect(output.description).toContain("Full path to the output folder on the Gateway computer");

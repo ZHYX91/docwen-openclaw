@@ -1,4 +1,5 @@
-import { rm } from "node:fs/promises";
+import { lstat, realpath, rm } from "node:fs/promises";
+import * as path from "node:path";
 
 import {
   copyMachineCleanupFailure,
@@ -74,16 +75,66 @@ export function publicationResult(publication: Publication): JsonObject {
   };
 }
 
+export type DirectoryIdentity = Readonly<{
+  path: string;
+  canonicalPath: string;
+  dev: bigint;
+  ino: bigint;
+}>;
+
+export async function readDirectoryIdentity(directory: string): Promise<DirectoryIdentity> {
+  const stat = await lstat(directory, { bigint: true });
+  if (!stat.isDirectory() || stat.isSymbolicLink()) {
+    throw new DocWenMachineError("docwen_output_not_directory", "Output parent must be a real directory.");
+  }
+  const canonicalPath = await realpath(directory);
+  const canonicalStat = await lstat(canonicalPath, { bigint: true });
+  if (!canonicalStat.isDirectory() || stat.dev !== canonicalStat.dev || stat.ino !== canonicalStat.ino) {
+    throw outputDirectoryChanged();
+  }
+  return { path: directory, canonicalPath, dev: stat.dev, ino: stat.ino };
+}
+
+export async function assertDirectoryIdentity(expected: DirectoryIdentity): Promise<void> {
+  const current = await readDirectoryIdentity(expected.path).catch(rethrowDirectoryChange);
+  if (
+    current.dev !== expected.dev ||
+    current.ino !== expected.ino ||
+    path.relative(current.canonicalPath, expected.canonicalPath) !== ""
+  ) {
+    throw outputDirectoryChanged();
+  }
+}
+
+export function rethrowDirectoryChange(error: unknown): never {
+  if (
+    ["ENOENT", "ENOTDIR", "ELOOP"].some((code) => isErrno(error, code)) ||
+    (error instanceof DocWenMachineError && error.code === "docwen_output_not_directory")
+  ) {
+    throw outputDirectoryChanged();
+  }
+  throw error;
+}
+
+export function outputDirectoryChanged(): DocWenMachineError {
+  return new DocWenMachineError(
+    "docwen_output_changed",
+    "The output directory changed. Check the destination.",
+  );
+}
+
 export async function cleanupPublicationPath(
   target: string,
+  identity: DirectoryIdentity | undefined,
   publication: Publication,
-  code: PublicationWarning["code"],
   cleanup: (target: string) => Promise<void> = (target) => rm(target, { recursive: true, force: true }),
 ): Promise<void> {
   try {
-    await cleanup(target);
+    if (!identity) throw new Error("Staging directory identity could not be confirmed.");
+    await assertDirectoryIdentity(identity);
+    await cleanup(identity.canonicalPath);
   } catch (error) {
-    publication.warnings.push({ code, message: errorMessage(error), path: target });
+    publication.warnings.push({ code: "staging_cleanup_failed", message: errorMessage(error), path: target });
   }
 }
 

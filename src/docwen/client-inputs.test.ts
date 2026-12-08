@@ -90,6 +90,23 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
+it.each([
+  ["expression too long", "1".repeat(4097)],
+  ["too many terms", Array(1025).fill("1").join(",")],
+  ["page outside the split limit", "100001"],
+  ["expanded ranges exceed the limit", "1-100000,1"],
+  ["overlapping ranges", "1-3,3"],
+])("rejects PDF page selection before Machine work when %s", async (_, pages) => {
+  const result = await executeDocWenTool("docwen_split_pdf", { file: "placeholder.pdf", pages }, {});
+  expect(result).toMatchObject({
+    error: { code: "docwen_invalid_pages" },
+    diagnostic_summary: { recovery_action: "check_pdf_pages" },
+    publication: { state: "not_published" },
+  });
+  expect(mocks.query).not.toHaveBeenCalled();
+  expect(mocks.planned).not.toHaveBeenCalled();
+});
+
 describe("formats advertised by DocWen Machine capabilities", () => {
   it.each([true, false])(
     "uses ordinary Markdown and an explicit image only when the source capability is available (%s)",
