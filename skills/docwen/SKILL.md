@@ -68,6 +68,8 @@ Use `diagnostic_summary.recovery_action` to explain the next step. Reprepare a c
 
 For `check_pdf_pages`, check the page range and leave at least one page unselected. For `choose_pdf_without_shared_fields`, explain that this document has form fields shared across pages and DocWen cannot split it safely.
 
+For `check_file_extension`, use file inspection to identify the format. Ask the user to use a copy named with an extension that matches the detected format before converting.
+
 ## Artifact semantics
 
 The Bundle's `document`, `fragment`, and `resource` kinds and its relations describe output semantics. They do not authorize another product's page, node, or workspace structure. Preserve the complete committed Bundle directory unless the user explicitly requests a later import or cleanup operation. Use the returned output paths to locate the committed files.

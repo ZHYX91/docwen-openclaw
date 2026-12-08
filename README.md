@@ -43,6 +43,8 @@ File-changing tools are **off by default**. You choose which ones OpenClaw may u
 
 Conversion tools take absolute paths on the Gateway computer. Choose a new output folder for each run. Existing folders and input files are left intact. If a write's result is uncertain, the plugin will not retry it automatically. See [worked examples](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.en.md) for common tasks and [the configuration reference](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration) for settings.
 
+File inspection can identify content even when a file has no recognizable extension. For conversion, use a copy with an extension that matches the detected format, such as `.docx` for a Word document.
+
 On Linux, if the plugin reports that the output filesystem is unsupported, choose a folder on the native Linux filesystem. This can happen with Windows drives mounted in WSL.
 
 **Markdown with images:** For Markdown → Word, first inspect the available `convert.markdown_source.to_docx` capability with `docwen_info`. Provide the Markdown as a `source` document and each linked image explicitly as a `linked_resource`, with a `logicalPath` matching the link written in the Markdown. All physical file paths must be on the Gateway computer. The plugin does not search neighboring folders for images. Add `keepImages`, `ocr`, or `ocrLanguage` only if the selected capability advertises that option; don't add them just to request ordinary embedded images.

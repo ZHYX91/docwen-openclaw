@@ -462,7 +462,11 @@ describe("formats advertised by DocWen Machine capabilities", () => {
           },
           {},
         ),
-      ).toMatchObject({ status: "failed", error: { code: "docwen_media_type_unknown" } });
+      ).toMatchObject({
+        status: "failed",
+        error: { code: "docwen_media_type_unknown" },
+        diagnostic_summary: { recovery_action: "check_file_extension" },
+      });
       expect(mocks.planned).not.toHaveBeenCalled();
     },
   );
