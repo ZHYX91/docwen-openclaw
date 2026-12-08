@@ -155,9 +155,12 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
     outputs["markdownCheckSkipped"] = summary["quality_warning_codes"]
 
     numbering_destination = work / "numbered-markdown"
-    numbering_source = work / "heading-numbering-input.md"
+    numbering_source = work / "Meeting: December.md"
     numbering_source.write_text("## 1.2 Actions\n\n" + marker + "\n", encoding="utf-8")
     numbering_original = numbering_source.read_bytes()
+    inspected_markdown = invoke(url, token, "docwen_inspect", {"file": str(numbering_source)})
+    assert inspected_markdown["detected_format"] in {"md", "markdown"}, inspected_markdown
+    outputs["filenameWithColon"] = inspected_markdown["detected_format"]
     numbering_arguments = {
         "file": str(numbering_source), "operation": "remove", "outputDir": str(numbering_destination),
     }

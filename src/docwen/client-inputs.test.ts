@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -411,10 +411,48 @@ describe("formats advertised by DocWen Machine capabilities", () => {
       expect(mocks.query).toHaveBeenCalledWith(
         expect.objectContaining({
           method: "file/inspect",
-          params: { input: expect.objectContaining({ kind, role: "source", media_type: mediaType }) },
+          params: {
+            input: expect.objectContaining({
+              kind,
+              role: "source",
+              media_type: mediaType,
+              logical_path: path.basename(file),
+            }),
+          },
         }),
       );
       expect(mocks.planned).not.toHaveBeenCalled();
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "keeps the physical path and fingerprint when a Linux filename needs a portable virtual name",
+    async () => {
+      const root = await mkdtemp(path.join(tmpdir(), "docwen-input-name-"));
+      roots.push(root);
+      const file = path.join(root, "Meeting: December.MD");
+      await writeFile(file, sourceBytes);
+      const inspection = { detected_format: "markdown" };
+      mocks.query.mockResolvedValue({ result: inspection });
+
+      expect(await executeDocWenTool("docwen_inspect", { file }, {})).toEqual(inspection);
+      expect(mocks.query).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "file/inspect",
+          params: {
+            input: {
+              input_id: "input.1",
+              locator: { kind: "local_path", path: await realpath(file) },
+              kind: "document",
+              role: "source",
+              logical_path: "Meeting_ December.MD",
+              media_type: "text/markdown",
+              size_bytes: sourceBytes.length,
+              sha256: createHash("sha256").update(sourceBytes).digest("hex"),
+            },
+          },
+        }),
+      );
     },
   );
 

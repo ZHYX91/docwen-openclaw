@@ -1115,12 +1115,13 @@ async function buildInputHandles(
 }
 
 function sourceInput(file: string, mediaType?: string): InputSpec {
+  const logicalPath = path.basename(file).replace(/[<>:"\\|?*\p{Cc}]/gu, "_");
   return {
     file,
     kind: isResourceMediaType(mediaType ?? mediaTypeForPath(file)) ? "resource" : "document",
     mediaType,
     role: "source",
-    logicalPath: path.basename(file),
+    logicalPath,
   };
 }
 
@@ -1152,20 +1153,19 @@ function inputKindAcceptsRole(kind: MachineInputKind, role: MachineInputRole): b
 }
 
 function validateLogicalPath(value: string): string {
+  const segments = value.split("/");
   if (
     value.length === 0 ||
+    [...value].length > 1024 ||
     value.includes("\\") ||
     value.includes("\u0000") ||
-    value.startsWith("/") ||
-    /^[A-Za-z]:/u.test(value) ||
-    /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(value)
+    segments[0]!.includes(":")
   ) {
     throw new DocWenMachineError(
       "docwen_invalid_logical_path",
       "logicalPath must be a relative POSIX virtual path.",
     );
   }
-  const segments = value.split("/");
   if (segments.some((segment) => segment.length === 0 || segment === "." || segment === "..")) {
     throw new DocWenMachineError("docwen_invalid_logical_path", "logicalPath contains an unsafe segment.");
   }

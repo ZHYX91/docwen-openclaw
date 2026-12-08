@@ -26,7 +26,7 @@ const logicalPathValue = () =>
   Type.String({
     minLength: 1,
     description:
-      "Relative path used to resolve links between the supplied files, such as documents/report.md. Use forward slashes and preserve letter case; supply each linked file explicitly.",
+      "Relative path used to resolve links between supplied files, such as documents/report.md. Use forward slashes, preserve letter case, and keep colons out of the first segment. Supply each linked file explicitly.",
   });
 const templateIdValue = () =>
   Type.String({

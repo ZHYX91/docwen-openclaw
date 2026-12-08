@@ -483,8 +483,14 @@ describe("typed Machine input construction", () => {
       "doc/../source.md",
       "C:/source.md",
       "https://x/y",
+      "01: notes/source.md",
+      " first: segment/source.md",
+      "😀".repeat(1025),
     ]) {
       expect(() => clientTesting.validateLogicalPath(logicalPath)).toThrow("logicalPath");
+    }
+    for (const logicalPath of ["doc/Meeting: December.md", "😀".repeat(1024)]) {
+      expect(clientTesting.validateLogicalPath(logicalPath)).toBe(logicalPath);
     }
     await expect(
       clientTesting.buildInputHandles([

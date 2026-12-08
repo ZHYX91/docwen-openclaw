@@ -38,7 +38,7 @@ These optional tools write their results to a new output folder.
 Before calling a write tool:
 
 - confirm every input and `outputDir` is an exact absolute path on the OpenClaw Gateway host;
-- for typed `inputs`, provide every `file`, `kind`, `role`, and `logicalPath` explicitly. `logicalPath` is a unique case-sensitive relative POSIX path in the request virtual root; never infer it from a physical parent directory, CWD, or sibling file;
+- for typed `inputs`, provide every `file`, `kind`, `role`, and `logicalPath` explicitly. Use a unique, case-sensitive relative POSIX path of up to 1,024 characters and keep colons out of the first segment;
 - use `source` for a primary document or standalone resource. Use `linked_resource`, `bibliography`, and `citation_style` only with `kind="resource"`;
 - for an ordinary Markdown-to-DOCX conversion, supply the Markdown file as a `source` document and every referenced image as an explicit `linked_resource`. Proceed only if the installed DocWen advertises `convert.markdown_source.to_docx` for those inputs. Do not manufacture resolved-document JSON to work around an unavailable capability;
 - linked images are embedded by that Markdown-to-DOCX capability without a `keepImages` flag. Omit `keepImages`, `ocr`, and `ocrLanguage` for this task unless the selected capability explicitly advertises the corresponding options. A request to preserve images or avoid OCR does not authorize unsupported flags, even `ocr=false`;
