@@ -197,6 +197,26 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
         assert_proofread_copy(checked_export)
         assert source.read_bytes() == original
         files.append(("checkedExport", checked_export))
+
+        destination = work / "unchecked-export"
+        result = invoke(url, token, "docwen_convert", {
+            "inputs": [{"file": str(source), "kind": "document", "role": "source", "logicalPath": source.name}],
+            "to": "docx", "outputDir": str(destination), "proofread": dict.fromkeys(rules, False),
+        })
+        assert result["status"] == "warning", result
+        assert result["publication"] == {"state": "published", "retry": "do_not_retry"}
+        summary = result["diagnostic_summary"]
+        assert summary["quality_warning_codes"] == ["POSTPROCESS_PROOFREAD_SKIPPED"]
+        assert summary["quality_warning_count"] == 1 and summary["warning_codes"] == []
+        assert summary["recovery_action"] == "review_output_quality"
+        unchecked_export = Path(result["output"]["preferred_artifact"]).resolve(strict=True)
+        assert unchecked_export.is_relative_to(destination)
+        with zipfile.ZipFile(unchecked_export) as package:
+            body = ElementTree.fromstring(package.read("word/document.xml"))
+            assert marker in "".join(body.itertext())
+        assert source.read_bytes() == original
+        files.append(("uncheckedExport", unchecked_export))
+        outputs["uncheckedExportQuality"] = summary["quality_warning_codes"]
     for name, file in files:
         data = file.read_bytes()
         outputs[name] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}

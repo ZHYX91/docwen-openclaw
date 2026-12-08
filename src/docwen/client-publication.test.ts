@@ -15,6 +15,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import validReport from "../../contracts/docwen/fixtures/valid/proofread-report.empty.json" with { type: "json" };
 import obsoleteReport from "../../contracts/docwen/fixtures/invalid/proofread-report.old-version-field.json" with { type: "json" };
+import sourceWord from "../../contracts/docwen/fixtures/valid/machine.source-proofread-capability.response.json" with { type: "json" };
 import { executeDocWenTool } from "./client.js";
 import { DocWenMachineError, validateArtifactBundle, type MachineTaskCompleted } from "./machine-client.js";
 import type * as MachineClientModule from "./machine-client.js";
@@ -602,6 +603,98 @@ describe("write tool publication results", () => {
     expect(JSON.stringify(result)).not.toContain(secret);
     expect(mocks.task).not.toHaveBeenCalled();
   });
+
+  it.each([false, true])(
+    "keeps published conversion files and reports delivery quality (cleanup failure %s)",
+    async (cleanupFailed) => {
+      const file = await input();
+      const outputDir = path.join(path.dirname(file), "result");
+      const output = path.join(outputDir, "result.docx");
+      const originalTask = mocks.task.getMockImplementation()!;
+      const wordCapability = sourceWord.result.capabilities[0]!;
+      const noteUpdate = "MD2DOCX-NOTE-FIELD-UPDATE-REQUIRED";
+      const skipped = "POSTPROCESS_PROOFREAD_SKIPPED";
+      const privateText = "PRODUCER-TEXT-C:/private/source";
+      mocks.query.mockResolvedValue({ result: { capabilities: [wordCapability] } });
+      mocks.task.mockImplementationOnce(async (options) => {
+        const completed: MachineTaskCompleted = await originalTask(options);
+        completed.plan.capability_id = wordCapability.capability_id;
+        const artifact = completed.bundle.artifacts[0]!;
+        artifact.logical_path = "result.docx";
+        artifact.media_type = wordCapability.output_media_types[0]!;
+        completed.diagnostics = [
+          { severity: "warning", code: noteUpdate, message: privateText, source: { location: privateText } },
+          { severity: "info", code: skipped, message: privateText },
+          { severity: "warning", code: privateText },
+        ];
+        return completed;
+      });
+      if (cleanupFailed) {
+        mocks.hooks.cleanupStaging = async () => {
+          throw new Error(privateText);
+        };
+      }
+
+      const result = await executeDocWenTool(
+        "docwen_convert",
+        {
+          inputs: [{ file, kind: "document", role: "source", logicalPath: "source.md" }],
+          to: "docx",
+          outputDir,
+          proofread: {
+            enableSymbolPairing: false,
+            enableSymbolCorrection: false,
+            enableTyposRule: false,
+            enableSensitiveWord: false,
+          },
+        },
+        {},
+      );
+      expect(result).toMatchObject({
+        status: "warning",
+        publication: { state: "published", retry: "do_not_retry" },
+        output: { preferred_artifact: output, artifacts: [output] },
+        diagnostic_summary: {
+          outcome: "warning",
+          recovery_action: cleanupFailed ? "review_cleanup_keep_outputs" : "review_output_quality",
+          diagnostic_count: 3,
+          quality_warning_codes: [noteUpdate, skipped],
+          quality_warning_count: 2,
+          warning_codes: cleanupFailed ? ["staging_cleanup_failed"] : [],
+          warning_count: cleanupFailed ? 1 : 0,
+        },
+      });
+      expect(JSON.stringify(result)).not.toContain(privateText);
+      await expect(readFile(output, "utf8")).resolves.toBe("# 1. Result\n");
+      await expect(readFile(file, "utf8")).resolves.toBe("# Original\n");
+      expect(mocks.task).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    ["docwen_info", "capability_unavailable", "docwen_capability_unavailable", "check_dependencies"],
+    ["docwen_resources", "resource_unavailable", "docwen_resource_unavailable", "check_dependencies"],
+    [
+      "docwen_inspect",
+      "input_integrity_mismatch",
+      "docwen_input_integrity_mismatch",
+      "prepare_current_source",
+    ],
+  ])(
+    "explains %s Machine query failures without exposing raw details",
+    async (tool, code, publicCode, action) => {
+      const file = await input();
+      mocks.query.mockRejectedValue(new DocWenMachineError(`docwen_machine_remote:${code}`, file));
+      const result = await executeDocWenTool(tool, { file, kind: "formats" }, {});
+      expect(result).toMatchObject({
+        status: "failed",
+        error: { code: publicCode },
+        diagnostic_summary: { recovery_action: action, publication_state: "not_applicable" },
+      });
+      expect(JSON.stringify(result)).not.toContain(file);
+      expect(mocks.task).not.toHaveBeenCalled();
+    },
+  );
 
   it("returns a usable published result and a cleanup warning without a second write", async () => {
     const file = await input();

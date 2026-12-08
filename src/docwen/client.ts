@@ -1203,19 +1203,21 @@ function taskResult(
   preferredArtifactPath: string | null,
   publication: Publication,
 ): JsonObject {
+  const summary = diagnosticSummary({
+    publication,
+    outputCount: artifactPaths.length,
+    completedDiagnostics: completed.diagnostics,
+  });
   return {
     ...publicationResult(publication),
+    status: summary.outcome,
     capability_id: completed.plan.capability_id,
     output: {
       root: outputRoot,
       preferred_artifact: preferredArtifactPath,
       artifacts: artifactPaths,
     },
-    diagnostic_summary: diagnosticSummary({
-      publication,
-      outputCount: artifactPaths.length,
-      diagnosticCount: completed.diagnostics.length,
-    }),
+    diagnostic_summary: summary,
   };
 }
 

@@ -95,6 +95,68 @@ describe("shareable diagnostic snapshot", () => {
     expect(JSON.stringify(summary)).not.toContain("private PDF path");
   });
 
+  it.each([
+    ["capability_unavailable", "docwen_capability_unavailable", "unavailable", "check_dependencies"],
+    ["resource_unavailable", "docwen_resource_unavailable", "unavailable", "check_dependencies"],
+    ["input_integrity_mismatch", "docwen_input_integrity_mismatch", "integrity", "prepare_current_source"],
+  ])(
+    "maps Machine query failure %s without requiring category or retry data",
+    (code, publicCode, category, action) => {
+      const summary = diagnosticSummary({
+        error: new DocWenMachineError(`docwen_machine_remote:${code}`, "private file path"),
+      });
+      expect(summary).toMatchObject({
+        outcome: "failed",
+        error_code: publicCode,
+        error_category: category,
+        recovery_action: action,
+      });
+      expect(summary).not.toHaveProperty("reported_retryable");
+      expect(JSON.stringify(summary)).not.toContain("private file path");
+    },
+  );
+
+  it("allows fixed delivery notices and counts repeated occurrences without leaking evidence", () => {
+    const publication = newPublication();
+    publication.state = "published";
+    const codes = [
+      "MD2DOCX-NOTE-FIELD-UPDATE-REQUIRED",
+      "MD2DOCX-EMBED-SOURCE-MISSING",
+      "DOCX2MD-NOTE-DEFINITION-LOSS",
+      "POSTPROCESS_PROOFREAD_SKIPPED",
+    ];
+    const completedDiagnostics = [
+      ...codes
+        .slice(0, 3)
+        .map((code) => ({ severity: "warning", code, message: "private document contents" })),
+      { severity: "info", code: codes[3] },
+      { severity: "warning", code: codes[2], source: { path: "private file path" } },
+      { severity: "error", code: codes[0] },
+      { severity: "warning", code: "private arbitrary code" },
+      { code: "private without severity" },
+    ];
+
+    const summary = diagnosticSummary({ publication, completedDiagnostics, outputCount: 1 });
+    expect(summary).toMatchObject({
+      outcome: "warning",
+      publication_state: "published",
+      retry: "do_not_retry",
+      recovery_action: "review_output_quality",
+      output_count: 1,
+      diagnostic_count: completedDiagnostics.length,
+      warning_codes: [],
+      warning_count: 0,
+      quality_warning_codes: codes,
+      quality_warning_count: 5,
+    });
+    expect(JSON.stringify(summary)).not.toContain("private");
+
+    publication.state = "unconfirmed";
+    const uncertain = diagnosticSummary({ publication, completedDiagnostics });
+    expect(uncertain).not.toHaveProperty("quality_warning_codes");
+    expect(uncertain.recovery_action).toBe("review_recovery_paths");
+  });
+
   it("preserves system failure facts through nested output wrappers without exporting the raw error", () => {
     const publication = newPublication();
     const error = Object.assign(new Error("secret filename and body"), { code: "ENOSPC", path: "secret" });

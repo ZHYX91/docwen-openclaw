@@ -101,6 +101,18 @@ const REMOTE_ACTIONS: Record<string, string> = {
 };
 const REMOTE_FAILURES = new Map([
   [
+    "docwen_machine_remote:capability_unavailable",
+    { code: "docwen_capability_unavailable", category: "unavailable", action: "check_dependencies" },
+  ],
+  [
+    "docwen_machine_remote:resource_unavailable",
+    { code: "docwen_resource_unavailable", category: "unavailable", action: "check_dependencies" },
+  ],
+  [
+    "docwen_machine_remote:input_integrity_mismatch",
+    { code: "docwen_input_integrity_mismatch", category: "integrity", action: "prepare_current_source" },
+  ],
+  [
     "docwen_machine_remote:PDF-SPLIT-INVALID-INPUT",
     { code: "docwen_pdf_split_invalid_pages", category: "invalid_request", action: "check_pdf_pages" },
   ],
@@ -114,6 +126,13 @@ const REMOTE_FAILURES = new Map([
   ],
 ]);
 const WARNING_CODES = new Set(["staging_cleanup_failed", "lock_cleanup_failed"]);
+const QUALITY_WARNING_SEVERITIES = new Map([
+  ["MD2DOCX-NOTE-FIELD-UPDATE-REQUIRED", "warning"],
+  ["MD2DOCX-EMBED-SOURCE-MISSING", "warning"],
+  ["DOCX2MD-NOTE-DEFINITION-LOSS", "warning"],
+  // Core emits an informational diagnostic when all requested checks are disabled.
+  ["POSTPROCESS_PROOFREAD_SKIPPED", "info"],
+]);
 const PROCESS_CLEANUP_REASONS = new Set([
   "windows_wrapper_kill_failed",
   "linux_owner_unconfirmed",
@@ -135,13 +154,15 @@ export function diagnosticSummary({
   publication,
   warnings = publication?.warnings ?? [],
   outputCount = 0,
-  diagnosticCount = 0,
+  completedDiagnostics = [],
+  diagnosticCount = completedDiagnostics.length,
 }: {
   error?: unknown;
   publication?: Publication;
   warnings?: PublicationWarning[];
   outputCount?: number;
   diagnosticCount?: number;
+  completedDiagnostics?: readonly JsonObject[];
 } = {}): JsonObject {
   const machineError = error instanceof DocWenMachineError ? error : undefined;
   const candidate = machineError?.code;
@@ -215,9 +236,27 @@ export function diagnosticSummary({
     }
   }
   if (publication?.state === "published") {
-    summary.outcome = publication.warnings.length ? "warning" : "success";
+    const qualityWarningCodes = new Set<string>();
+    let qualityWarningCount = 0;
+    for (const { code, severity } of completedDiagnostics) {
+      if (
+        typeof code !== "string" ||
+        typeof severity !== "string" ||
+        QUALITY_WARNING_SEVERITIES.get(code) !== severity
+      )
+        continue;
+      qualityWarningCodes.add(code);
+      qualityWarningCount++;
+    }
+    summary.quality_warning_count = boundedCount(qualityWarningCount);
+    summary.quality_warning_codes = [...qualityWarningCodes];
+    summary.outcome = publication.warnings.length || qualityWarningCount ? "warning" : "success";
     summary.retry = "do_not_retry";
-    summary.recovery_action = publication.warnings.length ? "review_cleanup_keep_outputs" : "open_result";
+    summary.recovery_action = publication.warnings.length
+      ? "review_cleanup_keep_outputs"
+      : qualityWarningCount
+        ? "review_output_quality"
+        : "open_result";
   } else if (publication?.state === "unconfirmed") {
     summary.outcome = "unconfirmed";
     summary.retry = "do_not_retry";
