@@ -382,6 +382,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
         config.write_text(json.dumps({
             "gateway": {"mode": "local", "bind": "loopback", "port": port, "auth": {"mode": "token", "token": token}},
             "agents": {
+                "ownership": "explicit",
                 "defaults": {"workspace": str(work), "model": "docwen-smoke/docwen-smoke",
                              "skipBootstrap": True, "systemAgent": {"agentId": "main"}},
                 "entries": {
@@ -398,7 +399,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
             "plugins": {"allow": ["docwen"], "entries": {"docwen": {"enabled": True, "config": {
                 "binaryPath": str(core), "language": "en_US", "readTimeoutMs": 30000, "writeTimeoutMs": 120000,
             }}}},
-            "tools": {"allow": ["docwen_info", "docwen_convert", "docwen_validate_docx"]},
+            "tools": {"toolSearch": False, "allow": ["docwen_info", "docwen_convert", "docwen_validate_docx"]},
         }), encoding="utf-8")
         env = {
             "PATH": os.environ["PATH"],
