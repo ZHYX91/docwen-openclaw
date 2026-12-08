@@ -12,7 +12,7 @@ Prüfen Sie die Datei mit `docwen_inspect`.
 { "file": "C:\\Documents\\report.docx" }
 ```
 
-Rufen Sie `docwen_convert` mit einem neuen Ausgabeordner auf. Das Word-Original bleibt erhalten. Verwenden Sie `overwrite: true` nur, wenn der vorhandene Ausgabeordner vollständig ersetzt werden soll.
+Rufen Sie `docwen_convert` mit einem neuen Ausgabeordner auf. Das Word-Original bleibt erhalten.
 
 ```json
 {

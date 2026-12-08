@@ -8,7 +8,7 @@ import {
 } from "./machine-client.js";
 
 export type PublicationWarning = {
-  code: "backup_cleanup_failed" | "staging_cleanup_failed" | "lock_cleanup_failed";
+  code: "staging_cleanup_failed" | "lock_cleanup_failed";
   message: string;
   path?: string;
 };
@@ -17,7 +17,7 @@ export type Publication = {
   state: "not_published" | "published" | "unconfirmed";
   retry: "review_before_retry" | "do_not_retry";
   warnings: PublicationWarning[];
-  recovery?: { destination: string; backup?: string; staging: string };
+  recovery?: { destination: string; staging: string };
 };
 
 export function newPublication(): Publication {
@@ -66,7 +66,11 @@ export function publicationResult(publication: Publication): JsonObject {
           : publication.warnings.length > 0
             ? "warning"
             : "success",
-    publication,
+    publication: {
+      state: publication.state,
+      retry: publication.retry,
+      ...(publication.recovery ? { recovery: publication.recovery } : {}),
+    },
   };
 }
 

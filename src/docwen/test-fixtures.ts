@@ -1,3 +1,8 @@
+import { createHash } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import * as path from "node:path";
+import type { ValidatedArtifactBundle } from "./machine-client.js";
+
 // Consumer-authored rich numbering examples; normalized input IDs and source ranges are test data.
 // Normative, revision-bound wire examples are in contracts/docwen; this file is not generated.
 export const EXACT_TWO_MARKDOWN_TO_DOCX_CAPABILITY = {
@@ -328,3 +333,37 @@ export const NUMBERING_PLAN = {
     ],
   },
 };
+
+export async function oneArtifactBundle(
+  workspace: string,
+  name: string,
+  content: string,
+): Promise<ValidatedArtifactBundle> {
+  const staging = path.join(workspace, `staging-${name}`);
+  const artifactPath = path.join(staging, "result.md");
+  const bytes = Buffer.from(content, "utf8");
+  await mkdir(staging);
+  await writeFile(artifactPath, bytes);
+  return {
+    schema: "docwen.artifact_bundle.v3",
+    bundle_id: `bundle.${name}`,
+    task_id: `task.${name}`,
+    producer: { name: "DocWen", product_version: "0.9.0", machine_protocol: "docwen.machine.v2" },
+    layout_schema: "docwen.artifact_layout.v1",
+    artifacts: [
+      {
+        artifact_id: `artifact.${name}`,
+        kind: "document",
+        locator: "result.md",
+        logical_path: "result.md",
+        suggested_name: "result.md",
+        media_type: "text/markdown",
+        size_bytes: bytes.length,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        absolutePath: artifactPath,
+      },
+    ],
+    entries: [{ artifact_id: `artifact.${name}`, role: "primary", ordinal: 0, preferred: true }],
+    relations: [],
+  };
+}

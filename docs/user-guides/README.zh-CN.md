@@ -4,9 +4,9 @@
 
 在 OpenClaw 中使用 DocWen 检查文档、转换文件，并处理 PDF 和电子表格。文件留在运行 OpenClaw Gateway 的电脑上，由这台电脑安装的 DocWen 在本机处理。
 
-使用本插件前，请先单独安装 **DocWen 0.12.0 或更高版本**。[下载插件](https://github.com/ZHYX91/docwen-openclaw/releases)。
+使用本插件前，请先单独安装 **DocWen 0.24.2 或更高版本**。[下载插件](https://github.com/ZHYX91/docwen-openclaw/releases)。
 
-**OpenClaw 版本要求：** Gateway／插件 API 需满足 `>=2026.7.1-2 <2027.0.0`。安装前请核对 Gateway 版本；构建时固定的 SDK 版本不代表必须运行同一版本的 Gateway。
+**OpenClaw 版本要求。** 使用 `2026.10.5` 版 Gateway 和插件 API。
 
 ## 能做什么
 
@@ -18,7 +18,7 @@
 
 ## 快速开始
 
-1. **单独安装 DocWen。** 在运行 Gateway 的 Windows x64 或 Ubuntu 24.04 x64 电脑上，安装兼容的 [DocWen 版本](https://github.com/ZHYX91/docwen/releases)（0.12.0 或更高版本）。找到 Windows 上 `DocWenCLI.exe` 或 Linux 上 `DocWenCLI` 的完整绝对路径。安装本插件**不会同时安装 DocWen**。
+1. **单独安装 DocWen。** 在运行 Gateway 的 Windows x64 或 Ubuntu 24.04 x64 电脑上，安装兼容的 [DocWen 版本](https://github.com/ZHYX91/docwen/releases)（0.24.2 或更高版本）。找到 Windows 上 `DocWenCLI.exe` 或 Linux 上 `DocWenCLI` 的完整绝对路径。安装本插件**不会同时安装 DocWen**。
 2. **安装 OpenClaw 插件。** 从[插件发布页面](https://github.com/ZHYX91/docwen-openclaw/releases)下载对应版本的 `openclaw-docwen-X.Y.Z.tgz`，然后在运行 Gateway 的电脑上安装：
 
    ```sh
@@ -37,7 +37,7 @@
 
 4. **先检查连接，不改动文件。** 请 OpenClaw 运行 `docwen_info`，确认 DocWen 已就绪。然后可以用 `docwen_inspect` 检查文件，用 `docwen_resources` 查找格式或模板，或用 `docwen_validate_markdown` 检查 Markdown。需要转换文件时，再启用对应工具并选择输出文件夹。
 
-转换工具需要输入文件的完整路径，以及 Gateway 电脑上的输出文件夹。请选择一个新文件夹：设置 `overwrite=true` 会替换已有输出文件夹及其全部内容。只有明确指定 `inPlace=true` 时，Markdown 编号工具才会修改原文件。写入结果无法确认时，插件不会自动重试。常见操作见[用法示例](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.md)，设置说明见[配置参考（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)。
+转换工具需要 Gateway 电脑上的绝对路径。每次选一个新输出文件夹，保留已有目录和输入文件。 写入结果无法确认时，插件不会自动重试。常见操作见[用法示例](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.md)，设置说明见[配置参考（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)。
 
 在 Linux 上，如果插件提示输出文件系统不受支持，请改用 Linux 原生文件系统中的文件夹。WSL 挂载的 Windows 盘可能出现这种情况。
 
@@ -56,7 +56,7 @@ OpenClaw 调用本机的 DocWen 可执行文件。检查文件不会改动原文
 | `docwen_info`                 | 检查 DocWen 安装情况和可用功能  | 只读       |
 | `docwen_inspect`              | 识别文件格式和可用操作          | 只读       |
 | `docwen_resources`            | 浏览格式、模板和编号方案        | 只读       |
-| `docwen_validate_markdown`    | 检查 Markdown 并列出问题        | 只读       |
+| `docwen_validate_markdown`    | 检查 Markdown 并按规则统计问题  | 只读       |
 | `docwen_convert`              | 将文件转换为指定格式            | 需单独启用 |
 | `docwen_validate_docx`        | 校对现有 DOCX，保存带批注的副本 | 需单独启用 |
 | `docwen_number_markdown`      | 添加或删除 Markdown 标题编号    | 需单独启用 |

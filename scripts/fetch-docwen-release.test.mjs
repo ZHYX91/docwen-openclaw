@@ -34,25 +34,25 @@ describe("pinned DocWen release selection", () => {
     const record = selectPinnedRelease([
       release("0.10.9"),
       release("0.11.0"),
-      release("0.12.5", {
+      release("0.24.5", {
         assets: [
-          asset(501, "DocWenCLI-0.12.5-linux-x64.tar.gz", "c"),
+          asset(501, "DocWenCLI-0.24.5-linux-x64.tar.gz", "c"),
           asset(502, "DocWen-windows-x64.zip", "d"),
         ],
       }),
-      release("0.13.0", { immutable: false }),
+      release("0.25.0", { immutable: false }),
     ]);
 
     expect(record).toEqual({
       schema: "docwen.openclaw.core_release.v2",
       repository: "ZHYX91/docwen",
-      tag: "0.12.5",
-      version: "0.12.5",
+      tag: "0.24.5",
+      version: "0.24.5",
       immutable: true,
       assets: {
         linux: {
           id: 501,
-          name: "DocWenCLI-0.12.5-linux-x64.tar.gz",
+          name: "DocWenCLI-0.24.5-linux-x64.tar.gz",
           bytes: 5010,
           sha256: "c".repeat(64),
           apiUrl: "https://api.github.com/repos/ZHYX91/docwen/releases/assets/501",
@@ -72,15 +72,15 @@ describe("pinned DocWen release selection", () => {
     expect(() =>
       selectPinnedRelease([
         release("0.11.0"),
-        release("0.12.5", {
-          assets: [asset(501, "DocWenCLI-0.12.5-linux-x64.tar.gz", "c")],
+        release("0.24.5", {
+          assets: [asset(501, "DocWenCLI-0.24.5-linux-x64.tar.gz", "c")],
         }),
       ]),
     ).toThrow("docwen_release_asset_identity_invalid:windows");
   });
 
   it("rejects an ambiguous latest release instead of choosing by API order", () => {
-    expect(() => selectPinnedRelease([release("0.12.5"), release("0.12.5")])).toThrow(
+    expect(() => selectPinnedRelease([release("0.24.5"), release("0.24.5")])).toThrow(
       "latest_docwen_release_ambiguous",
     );
   });
@@ -92,7 +92,7 @@ describe("pinned DocWen release selection", () => {
   });
 
   it("rejects extra fields and asset URLs outside the exact DocWen API identity", () => {
-    const record = selectPinnedRelease([release("0.12.0")]);
+    const record = selectPinnedRelease([release("0.24.2")]);
     expect(() => validatePinnedRecord({ ...record, legacy: true })).toThrow("docwen_pin_keys_invalid");
     const tampered = JSON.parse(JSON.stringify(record));
     tampered.assets.windows.apiUrl = "https://example.invalid/archive.zip";

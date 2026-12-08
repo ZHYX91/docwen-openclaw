@@ -12,7 +12,6 @@ import type { DocWenPluginConfig } from "../config.js";
 import { WRITE_TOOL_NAMES } from "../tools/catalog.js";
 import {
   DocWenMachineError,
-  isContainedPath,
   type JsonObject,
   type MachineCapability,
   type MachineInputHandle,
@@ -22,18 +21,11 @@ import {
   runDocWenMachineQuery,
   runDocWenMachineQueries,
   runDocWenMachineTask,
-  type ValidatedArtifactBundle,
 } from "./machine-client.js";
 import { isJsonObject } from "./machine-framing.js";
 import { resolveDocWenBinary } from "./path.js";
 import { diagnosticSummary } from "./diagnostics.js";
-import { preflightPublication } from "./output-preflight.js";
-import {
-  atomicCommitBundle,
-  atomicReplaceFile,
-  preflightOutputDirectory,
-  preferredArtifact,
-} from "./output-transaction.js";
+import { atomicCommitBundle, preflightOutputDirectory, preferredArtifact } from "./output-transaction.js";
 import { hashFile, pathIdentity, samePathIdentity } from "./file-integrity.js";
 import {
   cleanupPublicationPath,
@@ -153,25 +145,15 @@ export async function executeDocWenTool(
         ? error.publication
         : newPublication()
       : undefined;
-    const failure = publication
-      ? publicationFailure(error, publication)
-      : error instanceof DocWenMachineError
-        ? error
-        : new DocWenMachineError(
-            "docwen_operation_failed",
-            error instanceof Error ? error.message : String(error),
-          );
+    const summary = diagnosticSummary({
+      error: error ?? new Error("DocWen operation failed."),
+      publication,
+      warnings: error instanceof OutputPublicationError ? error.publication.warnings : undefined,
+    });
     return {
       ...(publication ? publicationResult(publication) : { status: "failed" }),
-      error: { code: failure.code, message: failure.message },
-      diagnostic_summary: diagnosticSummary({
-        error: error ?? new Error("Unknown DocWen failure."),
-        publication,
-        warnings: error instanceof OutputPublicationError ? error.publication.warnings : undefined,
-      }),
-      ...(!writes && error instanceof OutputPublicationError && error.publication.warnings.length > 0
-        ? { warnings: error.publication.warnings }
-        : {}),
+      error: { code: summary.error_code },
+      diagnostic_summary: summary,
     };
   } finally {
     clearTimeout(timer);
@@ -466,17 +448,20 @@ async function validateMarkdown(
         "The proofreading report describes a different Markdown input.",
       );
     }
+    const issueCounts = { typo: 0, symbol_correct: 0, symbol_pair: 0, sensitive: 0 };
+    const issues = objectArray(report.issues, "proofreading issues");
+    for (const issue of issues) {
+      const rule = issue.rule_key;
+      if (typeof rule === "string" && Object.hasOwn(issueCounts, rule)) {
+        issueCounts[rule as keyof typeof issueCounts]++;
+      }
+    }
     await cleanupPublicationPath(execution.temporaryRoot, cleanup, "staging_cleanup_failed");
     return {
+      status: cleanup.warnings.length ? "warning" : "success",
       capability_id: "validate.markdown",
-      report,
-      diagnostics: execution.completed.diagnostics,
-      metrics: execution.completed.metrics,
-      diagnostic_summary: diagnosticSummary({
-        diagnosticCount: execution.completed.diagnostics.length,
-        warnings: cleanup.warnings,
-      }),
-      ...(cleanup.warnings.length > 0 ? { warnings: cleanup.warnings } : {}),
+      issue_counts: issueCounts,
+      diagnostic_summary: diagnosticSummary({ diagnosticCount: issues.length, warnings: cleanup.warnings }),
     };
   } catch (error) {
     await cleanupPublicationPath(execution.temporaryRoot, cleanup, "staging_cleanup_failed");
@@ -661,14 +646,6 @@ async function numberMarkdown(
   signal?: AbortSignal,
 ): Promise<JsonObject> {
   const operation = requiredEnum(params, "operation", ["add", "remove"]);
-  const inPlace = optionalBoolean(params, "inPlace") ?? false;
-  const hasOutputDir = params.outputDir !== undefined;
-  if (inPlace === hasOutputDir) {
-    throw new DocWenMachineError(
-      "docwen_number_requires_one_output_mode",
-      "Choose exactly one of inPlace=true or an explicit outputDir.",
-    );
-  }
   const scheme = optionalString(params, "scheme");
   if (operation === "remove" && scheme) {
     throw new DocWenMachineError(
@@ -683,68 +660,15 @@ async function numberMarkdown(
     add_numbering: operation === "add",
   };
   if (scheme) options.numbering_scheme = scheme;
-  if (!inPlace) {
-    return persistentTask(
-      binaryPath,
-      "transform.markdown.heading_numbering",
-      [input],
-      options,
-      params,
-      config,
-      signal,
-    );
-  }
-  const preparedInputs = await buildInputHandles([input], signal);
-  const source = preparedInputs[0]!;
-  await preflightPublication(file, "file", signal);
-  const sourceVersion = {
-    sizeBytes: source.size_bytes,
-    sha256: source.sha256,
-  };
-  const execution = await executeTask(
+  return persistentTask(
     binaryPath,
     "transform.markdown.heading_numbering",
     [input],
     options,
+    params,
     config,
     signal,
-    preparedInputs,
   );
-  try {
-    const preferred = preferredArtifact(execution.completed.bundle);
-    if (preferred?.kind !== "document" || preferred.media_type !== MARKDOWN_MEDIA_TYPE) {
-      throw new DocWenMachineError(
-        "docwen_bundle_shape_invalid",
-        "Numbering did not return one preferred Markdown document.",
-      );
-    }
-    if ((await realpath(file)) !== source.locator.path) {
-      throw new DocWenMachineError("docwen_source_changed", "The input path now points to a different file.");
-    }
-    const committed = await atomicReplaceFile(
-      source.locator.path,
-      preferred.absolutePath,
-      {
-        sizeBytes: preferred.size_bytes,
-        sha256: preferred.sha256,
-      },
-      { signal },
-      sourceVersion,
-    );
-    await cleanupPublicationPath(execution.temporaryRoot, committed.publication, "staging_cleanup_failed");
-    return taskResult(
-      execution.completed,
-      path.dirname(committed.value),
-      [committed.value],
-      committed.value,
-      true,
-      committed.publication,
-    );
-  } catch (error) {
-    const publication = error instanceof OutputPublicationError ? error.publication : newPublication();
-    await cleanupPublicationPath(execution.temporaryRoot, publication, "staging_cleanup_failed");
-    throw publicationFailure(error, publication);
-  }
 }
 
 async function persistentTask(
@@ -757,29 +681,17 @@ async function persistentTask(
   signal?: AbortSignal,
 ): Promise<JsonObject> {
   const outputDir = requiredAbsolutePath(params, "outputDir");
-  const overwrite = optionalBoolean(params, "overwrite") ?? false;
-  const initialDestination = await preflightOutputDirectory(outputDir, overwrite, signal);
-  const preparedInputs = await buildInputHandles(
-    inputs,
-    signal,
-    initialDestination ? { requested: outputDir, canonical: initialDestination.canonicalPath } : undefined,
-  );
+  await preflightOutputDirectory(outputDir, signal);
+  const preparedInputs = await buildInputHandles(inputs, signal);
   const execution = await executeTask(binaryPath, selection, inputs, options, config, signal, preparedInputs);
   try {
-    const committed = await atomicCommitBundle(
-      execution.completed.bundle,
-      outputDir,
-      overwrite,
-      { signal },
-      initialDestination,
-    );
+    const committed = await atomicCommitBundle(execution.completed.bundle, outputDir, { signal });
     await cleanupPublicationPath(execution.temporaryRoot, committed.publication, "staging_cleanup_failed");
     return taskResult(
       execution.completed,
       outputDir,
       committed.value.artifactPaths,
       committed.value.preferredArtifactPath,
-      false,
       committed.publication,
     );
   } catch (error) {
@@ -1039,7 +951,6 @@ function capabilityAcceptsInputs(
 async function buildInputHandles(
   inputSpecs: readonly InputSpec[],
   signal?: AbortSignal,
-  replacedDirectory?: { requested: string; canonical: string },
 ): Promise<MachineInputHandle[]> {
   signal?.throwIfAborted();
   if (inputSpecs.length === 0)
@@ -1063,16 +974,6 @@ async function buildInputHandles(
       throw new DocWenMachineError("docwen_input_not_regular_file", `Input is not a regular file: ${file}`);
     }
     const canonicalPath = await realpath(file);
-    if (
-      replacedDirectory &&
-      (isContainedPath(replacedDirectory.requested, file) ||
-        isContainedPath(replacedDirectory.canonical, canonicalPath))
-    ) {
-      throw new DocWenMachineError(
-        "docwen_output_contains_input",
-        "The output folder contains an input file. Choose a separate folder to preserve the original.",
-      );
-    }
     const key = process.platform === "win32" ? canonicalPath.toLowerCase() : canonicalPath;
     if (canonicalPaths.has(key))
       throw new DocWenMachineError("docwen_duplicate_input", `Duplicate input: ${file}`);
@@ -1223,49 +1124,21 @@ function parsePageSelection(value: string): number[] {
   return pages;
 }
 
-function serializableBundle(bundle: ValidatedArtifactBundle): JsonObject {
-  return {
-    schema: bundle.schema,
-    bundle_id: bundle.bundle_id,
-    task_id: bundle.task_id,
-    producer: bundle.producer,
-    ...(bundle.layout_schema === undefined ? {} : { layout_schema: bundle.layout_schema }),
-    artifacts: bundle.artifacts.map((artifact) => ({
-      artifact_id: artifact.artifact_id,
-      kind: artifact.kind,
-      locator: artifact.locator,
-      ...(artifact.logical_path === undefined ? {} : { logical_path: artifact.logical_path }),
-      suggested_name: artifact.suggested_name,
-      media_type: artifact.media_type,
-      size_bytes: artifact.size_bytes,
-      sha256: artifact.sha256,
-    })),
-    entries: bundle.entries,
-    relations: bundle.relations,
-  };
-}
-
 function taskResult(
   completed: MachineTaskCompleted,
   outputRoot: string,
   artifactPaths: string[],
   preferredArtifactPath: string | null,
-  inPlace: boolean,
   publication: Publication,
 ): JsonObject {
   return {
     ...publicationResult(publication),
-    task_id: completed.taskId,
     capability_id: completed.plan.capability_id,
     output: {
       root: outputRoot,
       preferred_artifact: preferredArtifactPath,
       artifacts: artifactPaths,
-      in_place: inPlace,
     },
-    bundle: serializableBundle(completed.bundle),
-    diagnostics: completed.diagnostics,
-    metrics: completed.metrics,
     diagnostic_summary: diagnosticSummary({
       publication,
       outputCount: artifactPaths.length,

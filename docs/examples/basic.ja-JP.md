@@ -12,7 +12,7 @@ Gateway が動作するコンピューター上の絶対パスを使います。
 { "file": "C:\\Documents\\report.docx" }
 ```
 
-新しい出力フォルダーを指定して `docwen_convert` を実行します。元の Word ファイルはそのまま残ります。`overwrite: true` は、既存の出力フォルダーを中身ごと置き換える場合にだけ使います。
+新しい出力フォルダーを指定して `docwen_convert` を実行します。元の Word ファイルはそのまま残ります。
 
 ```json
 {

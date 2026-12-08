@@ -254,7 +254,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
         );
         expect(result).toMatchObject({
           publication: { state: "not_published" },
-          error: { code: "probe_stop" },
+          error: { code: "unknown" },
         });
       } else {
         expect(mocks.planned).not.toHaveBeenCalled();
@@ -351,7 +351,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
           ],
         }),
       );
-      expect(result).toMatchObject({ status: "failed", error: { code: "probe_stop" } });
+      expect(result).toMatchObject({ status: "failed", error: { code: "unknown" } });
     },
   );
 

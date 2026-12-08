@@ -4,9 +4,9 @@
 
 Bạn có thể dùng DocWen từ OpenClaw để kiểm tra tài liệu, chuyển đổi tệp, xử lý PDF và bảng tính. Các tệp vẫn nằm trên máy tính chạy OpenClaw Gateway. Plugin dùng bản DocWen đã cài trên máy tính đó để xử lý tệp ngay tại máy.
 
-Trước khi sử dụng plugin này, hãy cài riêng **DocWen 0.12.0 trở lên**. [Tải plugin](https://github.com/ZHYX91/docwen-openclaw/releases).
+Trước khi sử dụng plugin này, hãy cài riêng **DocWen 0.24.2 trở lên**. [Tải plugin](https://github.com/ZHYX91/docwen-openclaw/releases).
 
-**Yêu cầu phiên bản OpenClaw:** Gateway và API plugin phải thuộc `>=2026.7.1-2 <2027.0.0`. Hãy kiểm tra phiên bản Gateway trước khi cài; phiên bản SDK cố định lúc xây dựng không yêu cầu chạy đúng phiên bản Gateway đó.
+**Yêu cầu OpenClaw.** Dùng Gateway và API plugin phiên bản `2026.10.5`.
 
 ## Bạn có thể làm gì?
 
@@ -18,7 +18,7 @@ Các công cụ ghi hoặc thay đổi tệp **mặc định bị tắt**. Bạn
 
 ## Bắt đầu nhanh
 
-1. **Cài DocWen riêng.** Trên máy tính Windows x64 hoặc Ubuntu 24.04 x64 đang chạy Gateway, hãy cài một [bản phát hành DocWen](https://github.com/ZHYX91/docwen/releases) tương thích (0.12.0 trở lên). Xác định đường dẫn tuyệt đối đầy đủ đến `DocWenCLI.exe` trên Windows hoặc `DocWenCLI` trên Linux. DocWen **không được cài kèm** plugin này.
+1. **Cài DocWen riêng.** Trên máy tính Windows x64 hoặc Ubuntu 24.04 x64 đang chạy Gateway, hãy cài một [bản phát hành DocWen](https://github.com/ZHYX91/docwen/releases) tương thích (0.24.2 trở lên). Xác định đường dẫn tuyệt đối đầy đủ đến `DocWenCLI.exe` trên Windows hoặc `DocWenCLI` trên Linux. DocWen **không được cài kèm** plugin này.
 2. **Cài plugin OpenClaw.** Tải tệp `openclaw-docwen-X.Y.Z.tgz` tương ứng từ [trang phát hành của plugin](https://github.com/ZHYX91/docwen-openclaw/releases) rồi cài trên máy tính chạy Gateway:
 
    ```sh
@@ -37,7 +37,7 @@ Các công cụ ghi hoặc thay đổi tệp **mặc định bị tắt**. Bạn
 
 4. **Kiểm tra kết nối mà không thay đổi tệp.** Yêu cầu OpenClaw chạy `docwen_info` để kiểm tra DocWen đã sẵn sàng chưa. Sau đó dùng `docwen_inspect` để kiểm tra một tệp, `docwen_resources` để tìm định dạng hoặc mẫu, hoặc `docwen_validate_markdown` để kiểm tra Markdown. Khi cần chuyển đổi tệp, hãy cho phép công cụ tương ứng và chọn thư mục đầu ra.
 
-Các công cụ chuyển đổi cần đường dẫn đầy đủ đến tệp đầu vào và một thư mục đầu ra trên máy tính chạy Gateway. Hãy chọn thư mục mới: `overwrite=true` thay thế toàn bộ thư mục đầu ra hiện có cùng mọi nội dung bên trong. Công cụ đánh số tiêu đề Markdown cũng có thể cập nhật tệp gốc khi bạn yêu cầu rõ ràng bằng `inPlace=true`. Nếu chưa thể xác định thao tác ghi đã thành công hay chưa, plugin sẽ không tự động thử lại. Xem [các ví dụ](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.vi-VN.md) để biết cách thực hiện những tác vụ thường gặp và [tài liệu cấu hình (tiếng Anh)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration) để biết các thiết lập.
+Tác vụ chuyển đổi dùng đường dẫn tuyệt đối trên máy Gateway. Mỗi lần chạy, hãy chọn thư mục đầu ra mới. Các thư mục hiện có và tệp đầu vào được giữ nguyên. Nếu chưa thể xác định thao tác ghi đã thành công hay chưa, plugin sẽ không tự động thử lại. Xem [các ví dụ](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.vi-VN.md) để biết cách thực hiện những tác vụ thường gặp và [tài liệu cấu hình (tiếng Anh)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration) để biết các thiết lập.
 
 Trên Linux, nếu plugin báo không hỗ trợ hệ thống tệp ở nơi lưu kết quả, hãy chọn một thư mục trên hệ thống tệp của Linux. Lỗi này có thể xảy ra với các ổ đĩa Windows được gắn vào WSL.
 
@@ -56,7 +56,7 @@ OpenClaw gọi tệp thực thi DocWen trên máy. Việc kiểm tra tệp khôn
 | `docwen_info`                 | Kiểm tra bản cài DocWen và các tính năng có thể dùng    | Chỉ đọc            |
 | `docwen_inspect`              | Xác định định dạng tệp và các thao tác có thể thực hiện | Chỉ đọc            |
 | `docwen_resources`            | Tra cứu định dạng, mẫu và kiểu đánh số                  | Chỉ đọc            |
-| `docwen_validate_markdown`    | Kiểm tra Markdown và báo các vấn đề                     | Chỉ đọc            |
+| `docwen_validate_markdown`    | Kiểm tra Markdown và đếm lỗi theo quy tắc               | Chỉ đọc            |
 | `docwen_convert`              | Chuyển đổi tệp sang định dạng đã chọn                   | Cần cho phép riêng |
 | `docwen_validate_docx`        | Kiểm tra DOCX hiện có và lưu bản sao có chú thích       | Cần cho phép riêng |
 | `docwen_number_markdown`      | Thêm hoặc xóa số thứ tự của tiêu đề Markdown            | Cần cho phép riêng |

@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
 import { clientTesting } from "./client.js";
-import { atomicCommitBundle, atomicReplaceFile, preflightOutputDirectory } from "./output-transaction.js";
-import { EXACT_TWO_MARKDOWN_TO_DOCX_CAPABILITY } from "./test-fixtures.js";
+import { atomicCommitBundle } from "./output-transaction.js";
+import { EXACT_TWO_MARKDOWN_TO_DOCX_CAPABILITY, oneArtifactBundle } from "./test-fixtures.js";
 import type { MachineInputHandle, ValidatedArtifactBundle } from "./machine-client.js";
 
 const roots: string[] = [];
@@ -22,54 +22,12 @@ async function root(): Promise<string> {
   return value;
 }
 
-async function oneArtifactBundle(
-  workspace: string,
-  name: string,
-  content: string,
-): Promise<ValidatedArtifactBundle> {
-  const staging = path.join(workspace, `staging-${name}`);
-  const artifactPath = path.join(staging, "result.md");
-  const bytes = Buffer.from(content, "utf8");
-  await mkdir(staging);
-  await writeFile(artifactPath, bytes);
-  return {
-    schema: "docwen.artifact_bundle.v3",
-    bundle_id: `bundle.${name}`,
-    task_id: `task.${name}`,
-    producer: { name: "DocWen", product_version: "0.9.0", machine_protocol: "docwen.machine.v2" },
-    layout_schema: "docwen.artifact_layout.v1",
-    artifacts: [
-      {
-        artifact_id: `artifact.${name}`,
-        kind: "document",
-        locator: "result.md",
-        logical_path: "result.md",
-        suggested_name: "result.md",
-        media_type: "text/markdown",
-        size_bytes: bytes.length,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-        absolutePath: artifactPath,
-      },
-    ],
-    entries: [{ artifact_id: `artifact.${name}`, role: "primary", ordinal: 0, preferred: true }],
-    relations: [],
-  };
-}
-
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((complete) => {
     resolve = complete;
   });
   return { promise, resolve };
-}
-
-function expectedContent(content: string): { sizeBytes: number; sha256: string } {
-  const bytes = Buffer.from(content, "utf8");
-  return {
-    sizeBytes: bytes.length,
-    sha256: createHash("sha256").update(bytes).digest("hex"),
-  };
 }
 
 describe("OpenClaw Artifact Bundle commit", () => {
@@ -126,99 +84,11 @@ describe("OpenClaw Artifact Bundle commit", () => {
       ],
     };
 
-    const committed = await atomicCommitBundle(bundle, output, false);
+    const committed = await atomicCommitBundle(bundle, output);
     expect(await readFile(committed.value.preferredArtifactPath!, "utf8")).toBe("# Result\n");
     expect(await readFile(path.join(output, "report", "assets", "image.png"))).toEqual(image);
     expect(await readdir(output)).toEqual(["report"]);
     expect(committed.publication).toEqual({ state: "published", retry: "do_not_retry", warnings: [] });
-  });
-
-  it("refuses implicit overwrite and atomically replaces a regular in-place target", async () => {
-    const workspace = await root();
-    const output = path.join(workspace, "existing");
-    const source = path.join(workspace, "source.md");
-    const replacement = path.join(workspace, "replacement.md");
-    await mkdir(output);
-    await writeFile(source, "old", "utf8");
-    await writeFile(replacement, "new", "utf8");
-
-    const emptyBundle = {
-      schema: "docwen.artifact_bundle.v3",
-      bundle_id: "bundle.empty",
-      task_id: "task.empty",
-      producer: { name: "DocWen", product_version: "0.9.0", machine_protocol: "docwen.machine.v2" },
-      layout_schema: "docwen.artifact_layout.v1",
-      artifacts: [],
-      entries: [],
-      relations: [],
-    } as ValidatedArtifactBundle;
-    await expect(atomicCommitBundle(emptyBundle, output, false)).rejects.toMatchObject({
-      code: "docwen_output_exists",
-    });
-    await atomicReplaceFile(source, replacement, expectedContent("new"));
-    expect(await readFile(source, "utf8")).toBe("new");
-  });
-
-  it.skipIf(process.platform !== "linux").each([0o700, 0o750, 0o755, 0o1777])(
-    "caps replacement directory access at the old mode %i and host creation permissions",
-    async (mode) => {
-      const workspace = await root();
-      const destination = path.join(workspace, "existing");
-      await mkdir(destination);
-      await chmod(destination, mode);
-      const bundle = await oneArtifactBundle(workspace, "replacement", "new");
-      const control = path.join(workspace, "fresh");
-      await atomicCommitBundle(bundle, control, false);
-      const defaultMode = (await lstat(control)).mode;
-      await atomicCommitBundle(bundle, destination, true);
-      expect((await lstat(destination)).mode & 0o7777).toBe((mode & defaultMode & 0o777) | (mode & 0o7000));
-      expect(await readFile(path.join(destination, "result.md"), "utf8")).toBe("new");
-    },
-  );
-
-  it.skipIf(process.platform !== "linux").each(["uid", "gid"] as const)(
-    "leaves the existing folder intact if a replacement would change its %s",
-    async (identity) => {
-      const workspace = await root();
-      const destination = path.join(workspace, "existing");
-      await mkdir(destination);
-      await writeFile(path.join(destination, "existing.md"), "original");
-      const snapshot = (await preflightOutputDirectory(destination, true))!;
-      const differentOwner = {
-        ...snapshot,
-        root: { ...snapshot.root, [identity]: snapshot.root[identity] + 1n },
-      };
-      const bundle = await oneArtifactBundle(workspace, "replacement", "new");
-      await expect(atomicCommitBundle(bundle, destination, true, {}, differentOwner)).rejects.toMatchObject({
-        code: "docwen_output_permissions_unsupported",
-        publication: { state: "not_published" },
-      });
-      expect(await readdir(destination)).toEqual(["existing.md"]);
-      expect(await readFile(path.join(destination, "existing.md"), "utf8")).toBe("original");
-    },
-  );
-
-  it("keeps a committed Bundle when old-backup cleanup fails", async () => {
-    const workspace = await root();
-    const output = path.join(workspace, "replace-output");
-    await mkdir(output);
-    await writeFile(path.join(output, "old.txt"), "old", "utf8");
-    const bundle = await oneArtifactBundle(workspace, "replacement", "new");
-
-    const committed = await atomicCommitBundle(bundle, output, true, {
-      cleanupBackup: async () => {
-        throw new Error("simulated cleanup failure");
-      },
-    });
-
-    expect(await readFile(committed.value.preferredArtifactPath!, "utf8")).toBe("new");
-    expect(committed.publication).toMatchObject({
-      state: "published",
-      retry: "do_not_retry",
-      warnings: [{ code: "backup_cleanup_failed" }],
-    });
-    const backup = committed.publication.warnings[0]!.path!;
-    expect(await readFile(path.join(backup, "old.txt"), "utf8")).toBe("old");
   });
 
   it("fails a concurrent Bundle commit without clobbering the lock holder", async () => {
@@ -228,7 +98,7 @@ describe("OpenClaw Artifact Bundle commit", () => {
     const secondBundle = await oneArtifactBundle(workspace, "second", "second writer");
     const entered = deferred();
     const release = deferred();
-    const first = atomicCommitBundle(firstBundle, output, false, {
+    const first = atomicCommitBundle(firstBundle, output, {
       beforeSwap: async () => {
         entered.resolve();
         await release.promise;
@@ -236,7 +106,7 @@ describe("OpenClaw Artifact Bundle commit", () => {
     });
     await entered.promise;
     try {
-      await expect(atomicCommitBundle(secondBundle, output, false)).rejects.toMatchObject({
+      await expect(atomicCommitBundle(secondBundle, output)).rejects.toMatchObject({
         code: "docwen_output_busy",
       });
     } finally {
@@ -248,107 +118,13 @@ describe("OpenClaw Artifact Bundle commit", () => {
     expect((await readdir(workspace)).filter((name) => name.includes(".docwen-"))).toEqual([]);
   });
 
-  it.each([
-    ["edit", async (output: string) => writeFile(path.join(output, "old.txt"), "concurrent edit", "utf8")],
-    ["add", async (output: string) => writeFile(path.join(output, "added.txt"), "new file", "utf8")],
-    ["delete", async (output: string) => rm(path.join(output, "old.txt"))],
-    [
-      "replace",
-      async (output: string) => {
-        await rm(path.join(output, "old.txt"));
-        await writeFile(path.join(output, "old.txt"), "replacement inode", "utf8");
-      },
-    ],
-  ])("rejects an overwrite when an existing output tree is changed by %s", async (_caseName, mutate) => {
-    const workspace = await root();
-    const output = path.join(workspace, "versioned-output");
-    await mkdir(output);
-    await writeFile(path.join(output, "old.txt"), "original", "utf8");
-    const initial = await preflightOutputDirectory(output, true);
-    const bundle = await oneArtifactBundle(workspace, "tree-conflict", "new");
-
-    await expect(
-      atomicCommitBundle(
-        bundle,
-        output,
-        true,
-        {
-          beforeSwap: () => mutate(output),
-        },
-        initial,
-      ),
-    ).rejects.toMatchObject({
-      code: "docwen_output_changed",
-      details: { publication: { state: "not_published" } },
-    });
-
-    expect(await readdir(output)).not.toContain("result.md");
-  });
-
-  it.each([false, true])(
-    "preserves edits after backup rename when rollback is blocked: %s",
-    async (blocked) => {
-      const workspace = await root();
-      const output = path.join(workspace, "edited-backup");
-      await mkdir(output);
-      await writeFile(path.join(output, "old.txt"), "original");
-      const initial = await preflightOutputDirectory(output, true);
-      const bundle = await oneArtifactBundle(workspace, "backup-conflict", "new");
-      let retainedBackup = "";
-      await expect(
-        atomicCommitBundle(
-          bundle,
-          output,
-          true,
-          {
-            afterBackupMove: async (backup) => {
-              retainedBackup = backup;
-              await writeFile(path.join(backup, "old.txt"), "concurrent edit");
-              if (blocked) await mkdir(output);
-            },
-          },
-          initial,
-        ),
-      ).rejects.toMatchObject({
-        code: blocked ? "docwen_commit_rollback_failed" : "docwen_output_changed",
-        details: { publication: { state: blocked ? "unconfirmed" : "not_published" } },
-      });
-      expect(await readFile(path.join(blocked ? retainedBackup : output, "old.txt"), "utf8")).toBe(
-        "concurrent edit",
-      );
-      await expect(readFile(path.join(output, "result.md"))).rejects.toMatchObject({ code: "ENOENT" });
-    },
-  );
-
-  it("detects a replaced output directory immediately before the atomic swap", async () => {
-    const workspace = await root();
-    const output = path.join(workspace, "replaceable-output");
-    const movedOutput = path.join(workspace, "original-output");
-    const nextBundle = await oneArtifactBundle(workspace, "next", "next writer");
-    await mkdir(output);
-    await writeFile(path.join(output, "original.txt"), "original", "utf8");
-
-    await expect(
-      atomicCommitBundle(nextBundle, output, true, {
-        beforeSwap: async () => {
-          await rename(output, movedOutput);
-          await mkdir(output);
-          await writeFile(path.join(output, "intruder.txt"), "intruder", "utf8");
-        },
-      }),
-    ).rejects.toMatchObject({ code: "docwen_output_changed" });
-
-    expect(await readFile(path.join(output, "intruder.txt"), "utf8")).toBe("intruder");
-    expect(await readFile(path.join(movedOutput, "original.txt"), "utf8")).toBe("original");
-  });
-
   it("does not clobber an output directory that appears during a new commit", async () => {
     const workspace = await root();
     const output = path.join(workspace, "appearing-output");
     const nextBundle = await oneArtifactBundle(workspace, "appearing", "next writer");
 
     await expect(
-      atomicCommitBundle(nextBundle, output, false, {
+      atomicCommitBundle(nextBundle, output, {
         beforeSwap: async () => {
           await mkdir(output);
           await writeFile(path.join(output, "intruder.txt"), "intruder", "utf8");
@@ -365,239 +141,20 @@ describe("OpenClaw Artifact Bundle commit", () => {
     const tampered = await oneArtifactBundle(workspace, "tampered", "validated bytes");
     await writeFile(tampered.artifacts[0]!.absolutePath, "changed after validation", "utf8");
 
-    await expect(atomicCommitBundle(tampered, output, false)).rejects.toMatchObject({
+    await expect(atomicCommitBundle(tampered, output)).rejects.toMatchObject({
       code: "docwen_machine_integrity_error",
     });
     expect(await readdir(workspace)).not.toContain("tampered-output");
-  });
-
-  it("fails a concurrent in-place replacement and preserves the lock holder", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "document.md");
-    const firstReplacement = path.join(workspace, "first.md");
-    const secondReplacement = path.join(workspace, "second.md");
-    await writeFile(destination, "original", "utf8");
-    await writeFile(firstReplacement, "first", "utf8");
-    await writeFile(secondReplacement, "second", "utf8");
-    const entered = deferred();
-    const release = deferred();
-    const first = atomicReplaceFile(destination, firstReplacement, expectedContent("first"), {
-      beforeSwap: async () => {
-        entered.resolve();
-        await release.promise;
-      },
-    });
-    await entered.promise;
-    try {
-      await expect(
-        atomicReplaceFile(destination, secondReplacement, expectedContent("second")),
-      ).rejects.toMatchObject({ code: "docwen_output_busy" });
-    } finally {
-      release.resolve();
-    }
-    await first;
-
-    expect(await readFile(destination, "utf8")).toBe("first");
-    expect((await readdir(workspace)).filter((name) => name.includes(".docwen-"))).toEqual([]);
-  });
-
-  it("refuses an in-place replacement when the source changed after task preparation", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "document.md");
-    const replacement = path.join(workspace, "replacement.md");
-    await writeFile(destination, "original", "utf8");
-    await writeFile(replacement, "replacement", "utf8");
-    const sourceVersion = expectedContent("original");
-
-    await writeFile(destination, "newer user content", "utf8");
-
-    await expect(
-      atomicReplaceFile(destination, replacement, expectedContent("replacement"), {}, sourceVersion),
-    ).rejects.toMatchObject({ code: "docwen_source_changed" });
-    expect(await readFile(destination, "utf8")).toBe("newer user content");
-  });
-
-  it("keeps an in-place replacement when old-backup cleanup fails", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "document.md");
-    const replacement = path.join(workspace, "replacement.md");
-    await writeFile(destination, "old", "utf8");
-    await writeFile(replacement, "new", "utf8");
-    const committed = await atomicReplaceFile(destination, replacement, expectedContent("new"), {
-      cleanupBackup: async () => {
-        throw new Error("simulated cleanup failure");
-      },
-    });
-
-    expect(await readFile(destination, "utf8")).toBe("new");
-    expect(committed.publication).toMatchObject({
-      state: "published",
-      retry: "do_not_retry",
-      warnings: [{ code: "backup_cleanup_failed" }],
-    });
-    expect(await readFile(committed.publication.warnings[0]!.path!, "utf8")).toBe("old");
-  });
-
-  it("detects an in-place target mutation immediately before replacement", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "document.md");
-    const replacement = path.join(workspace, "replacement.md");
-    await writeFile(destination, "original", "utf8");
-    await writeFile(replacement, "replacement", "utf8");
-
-    await expect(
-      atomicReplaceFile(destination, replacement, expectedContent("replacement"), {
-        beforeSwap: async () => writeFile(destination, "concurrent mutation", "utf8"),
-      }),
-    ).rejects.toMatchObject({ code: "docwen_output_changed" });
-    expect(await readFile(destination, "utf8")).toBe("concurrent mutation");
-  });
-
-  it("removes a failed replacement copy and preserves the source", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "source.md");
-    const replacement = path.join(workspace, "replacement.md");
-    await writeFile(destination, "original");
-    await writeFile(replacement, "tampered");
-    await expect(
-      atomicReplaceFile(destination, replacement, expectedContent("expected")),
-    ).rejects.toMatchObject({
-      code: "docwen_machine_integrity_error",
-      details: { publication: { state: "not_published", retry: "review_before_retry" } },
-    });
-    expect(await readFile(destination, "utf8")).toBe("original");
-    expect(await readdir(workspace)).toEqual(["replacement.md", "source.md"]);
   });
 
   it("does not allocate output staging for a malformed preferred entry", async () => {
     const workspace = await root();
     const bundle = await oneArtifactBundle(workspace, "invalid", "content");
     bundle.entries = [];
-    await expect(atomicCommitBundle(bundle, path.join(workspace, "output"), false)).rejects.toMatchObject({
+    await expect(atomicCommitBundle(bundle, path.join(workspace, "output"))).rejects.toMatchObject({
       code: "docwen_bundle_shape_invalid",
     });
     expect(await readdir(workspace)).toEqual(["staging-invalid"]);
-  });
-
-  it("cancels before the commit point and removes staging", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "source.md");
-    const replacement = path.join(workspace, "replacement.md");
-    const controller = new AbortController();
-    await writeFile(destination, "original");
-    await writeFile(replacement, "new");
-    await expect(
-      atomicReplaceFile(destination, replacement, expectedContent("new"), {
-        beforeSwap: () => controller.abort(),
-        signal: controller.signal,
-      }),
-    ).rejects.toMatchObject({ details: { publication: { state: "not_published" } } });
-    expect(await readFile(destination, "utf8")).toBe("original");
-    expect(await readdir(workspace)).toEqual(["replacement.md", "source.md"]);
-  });
-
-  it("restores the previous output on a failure after moving it to backup", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "source.md");
-    const replacement = path.join(workspace, "replacement.md");
-    await writeFile(destination, "original");
-    await writeFile(replacement, "new");
-    await expect(
-      atomicReplaceFile(destination, replacement, expectedContent("new"), {
-        afterBackupMove: () => {
-          throw new Error("interrupted before publication");
-        },
-      }),
-    ).rejects.toMatchObject({ details: { publication: { state: "not_published" } } });
-    expect(await readFile(destination, "utf8")).toBe("original");
-    expect(await readdir(workspace)).toEqual(["replacement.md", "source.md"]);
-  });
-
-  it("preserves an intervening file and the original backup when rollback cannot replace it", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "source.md");
-    const replacement = path.join(workspace, "replacement.md");
-    await writeFile(destination, "original");
-    await writeFile(replacement, "new");
-    const failure = await atomicReplaceFile(destination, replacement, expectedContent("new"), {
-      afterBackupMove: () => writeFile(destination, "intervening writer", { flag: "wx" }),
-    }).catch((error: unknown) => error);
-    expect(failure).toMatchObject({
-      code: "docwen_commit_rollback_failed",
-      details: { publication: { state: "unconfirmed", retry: "do_not_retry" } },
-    });
-    const recovery = (failure as { details: { publication: { recovery: { backup: string } } } }).details
-      .publication.recovery;
-    expect(await readFile(recovery.backup, "utf8")).toBe("original");
-    expect(await readFile(destination, "utf8")).toBe("intervening writer");
-  });
-
-  it("does not replace an intervening empty directory during publication or rollback", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "output");
-    await mkdir(destination);
-    await writeFile(path.join(destination, "old.txt"), "original");
-    const bundle = await oneArtifactBundle(workspace, "directory-race", "new");
-    const failure = await atomicCommitBundle(bundle, destination, true, {
-      afterBackupMove: () => mkdir(destination),
-    }).catch((error: unknown) => error);
-    expect(failure).toMatchObject({
-      code: "docwen_commit_rollback_failed",
-      details: { publication: { state: "unconfirmed", retry: "do_not_retry" } },
-    });
-    const recovery = (failure as { details: { publication: { recovery: { backup: string } } } }).details
-      .publication.recovery;
-    expect(await readFile(path.join(recovery.backup, "old.txt"), "utf8")).toBe("original");
-    expect(await readdir(destination)).toEqual([]);
-  });
-
-  it("binds overwrite to the directory observed before conversion", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "output");
-    const initial = await preflightOutputDirectory(destination, true);
-    await mkdir(destination);
-    const bundle = await oneArtifactBundle(workspace, "late-output", "new");
-    await expect(atomicCommitBundle(bundle, destination, true, {}, initial)).rejects.toMatchObject({
-      details: { publication: { state: "not_published" } },
-    });
-    expect(await readdir(destination)).toEqual([]);
-  });
-
-  it("keeps published files usable when staging cleanup fails", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "source.md");
-    const replacement = path.join(workspace, "replacement.md");
-    await writeFile(destination, "original");
-    await writeFile(replacement, "new");
-    const result = await atomicReplaceFile(destination, replacement, expectedContent("new"), {
-      cleanupStaging: async () => {
-        throw new Error("cleanup unavailable");
-      },
-    });
-    expect(result.publication).toMatchObject({
-      state: "published",
-      retry: "do_not_retry",
-      warnings: [{ code: "staging_cleanup_failed" }],
-    });
-    expect(await readFile(result.value, "utf8")).toBe("new");
-  });
-
-  it("restores a concurrent source edit detected in the moved backup", async () => {
-    const workspace = await root();
-    const destination = path.join(workspace, "source.md");
-    const replacement = path.join(workspace, "replacement.md");
-    await writeFile(destination, "original");
-    await writeFile(replacement, "new");
-    await expect(
-      atomicReplaceFile(destination, replacement, expectedContent("new"), {
-        afterBackupMove: (backup) => writeFile(backup, "concurrent source edit"),
-      }),
-    ).rejects.toMatchObject({
-      code: "docwen_output_changed",
-      details: { publication: { state: "not_published" } },
-    });
-    expect(await readFile(destination, "utf8")).toBe("concurrent source edit");
-    expect(await readdir(workspace)).toEqual(["replacement.md", "source.md"]);
   });
 
   it("expands ordered page ranges and rejects overlaps", () => {

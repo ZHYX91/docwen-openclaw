@@ -4,9 +4,9 @@
 
 استخدم DocWen من داخل OpenClaw لفحص المستندات وتحويل الملفات ومعالجة ملفات PDF وجداول البيانات. تبقى الملفات على الكمبيوتر الذي يشغّل OpenClaw Gateway، ويعالجها محليًا برنامج DocWen المثبّت على ذلك الكمبيوتر.
 
-قبل استخدام هذه الإضافة، ثبّت **DocWen 0.12.0 أو أحدث** بشكل مستقل. [تنزيل الإضافة](https://github.com/ZHYX91/docwen-openclaw/releases).
+قبل استخدام هذه الإضافة، ثبّت **DocWen 0.24.2 أو أحدث** بشكل مستقل. [تنزيل الإضافة](https://github.com/ZHYX91/docwen-openclaw/releases).
 
-**إصدار OpenClaw المطلوب:** يجب أن يكون إصدار Gateway وواجهة الإضافة ضمن `>=2026.7.1-2 <2027.0.0`. تحقّق من إصدار Gateway قبل التثبيت؛ إصدار SDK المثبّت للبناء لا يعني وجوب تشغيل الإصدار نفسه من Gateway.
+**متطلبات OpenClaw.** استخدم الإصدار `2026.10.5` من Gateway وواجهة الإضافات.
 
 ## ما الذي يمكنك فعله
 
@@ -18,7 +18,7 @@
 
 ## البدء السريع
 
-1. **ثبّت DocWen بشكل مستقل.** على الكمبيوتر الذي يشغّل Gateway بنظام Windows x64 أو Ubuntu 24.04 x64، ثبّت [إصدارًا متوافقًا من DocWen](https://github.com/ZHYX91/docwen/releases) (0.12.0 أو أحدث). حدّد المسار المطلق الكامل للملف `DocWenCLI.exe` على Windows أو `DocWenCLI` على Linux. تثبيت الإضافة **لا يثبّت DocWen**.
+1. **ثبّت DocWen بشكل مستقل.** على الكمبيوتر الذي يشغّل Gateway بنظام Windows x64 أو Ubuntu 24.04 x64، ثبّت [إصدارًا متوافقًا من DocWen](https://github.com/ZHYX91/docwen/releases) (0.24.2 أو أحدث). حدّد المسار المطلق الكامل للملف `DocWenCLI.exe` على Windows أو `DocWenCLI` على Linux. تثبيت الإضافة **لا يثبّت DocWen**.
 2. **ثبّت إضافة OpenClaw.** نزّل ملف `openclaw-docwen-X.Y.Z.tgz` للإصدار المناسب من [صفحة إصدارات الإضافة](https://github.com/ZHYX91/docwen-openclaw/releases)، ثم ثبّته على الكمبيوتر الذي يشغّل Gateway:
 
    ```sh
@@ -37,7 +37,7 @@
 
 4. **اختبر الاتصال دون تغيير الملفات.** اطلب من OpenClaw تشغيل `docwen_info` للتحقق من جاهزية DocWen. ثم استخدم `docwen_inspect` لفحص ملف، أو `docwen_resources` للبحث عن صيغة أو قالب، أو `docwen_validate_markdown` لفحص Markdown. وعندما تريد تحويل ملف، فعّل الأداة المناسبة واختر مجلد النتائج.
 
-تحتاج أدوات التحويل إلى المسارات الكاملة لملفات الإدخال ومجلد نتائج على الكمبيوتر الذي يشغّل Gateway. اختر مجلدًا جديدًا: يؤدي ضبط `overwrite=true` إلى استبدال مجلد النتائج الموجود بالكامل، بما فيه جميع محتوياته. ويمكن لأداة ترقيم Markdown تعديل الملف الأصلي عند طلب `inPlace=true` صراحةً. إذا تعذّر التأكد من نتيجة الكتابة، فلن تعيد الإضافة المحاولة تلقائيًا. راجع [أمثلة الاستخدام](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.ar.md) للمهام الشائعة و[مرجع الإعدادات (بالإنجليزية)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration) للإعدادات.
+يتطلب التحويل مسارات مطلقة على كمبيوتر Gateway. اختر مجلد نتائج جديدًا لكل عملية. تبقى المجلدات الموجودة وملفات الإدخال كما هي. إذا تعذّر التأكد من نتيجة الكتابة، فلن تعيد الإضافة المحاولة تلقائيًا. راجع [أمثلة الاستخدام](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.ar.md) للمهام الشائعة و[مرجع الإعدادات (بالإنجليزية)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration) للإعدادات.
 
 على Linux، إذا أفادت الإضافة بأن نظام ملفات مجلد النتائج غير مدعوم، فاختر مجلدًا على نظام ملفات Linux الأصلي. قد يحدث هذا مع أقراص Windows المركّبة داخل WSL.
 
@@ -51,19 +51,19 @@
 
 ## الأدوات
 
-| الأداة                        | وظيفتها                                 | الإذن          |
-| ----------------------------- | --------------------------------------- | -------------- |
-| `docwen_info`                 | التحقق من تثبيت DocWen والميزات المتاحة | قراءة فقط      |
-| `docwen_inspect`              | تحديد صيغة الملف والإجراءات المتاحة     | قراءة فقط      |
-| `docwen_resources`            | استعراض الصيغ والقوالب وأنظمة الترقيم   | قراءة فقط      |
-| `docwen_validate_markdown`    | فحص Markdown والإبلاغ عن المشكلات       | قراءة فقط      |
-| `docwen_convert`              | تحويل الملفات إلى الصيغة المختارة       | تُفعّل على حدة |
-| `docwen_validate_docx`        | فحص ملف DOCX موجود وحفظ نسخة مع تعليقات | تُفعّل على حدة |
-| `docwen_number_markdown`      | إضافة أرقام عناوين Markdown أو إزالتها  | تُفعّل على حدة |
-| `docwen_merge_pdfs`           | دمج ملفات PDF بالترتيب المحدد           | تُفعّل على حدة |
-| `docwen_split_pdf`            | استخراج صفحات PDF المحددة               | تُفعّل على حدة |
-| `docwen_merge_tables`         | دمج جداول البيانات                      | تُفعّل على حدة |
-| `docwen_merge_images_to_tiff` | دمج الصور في ملف TIFF                   | تُفعّل على حدة |
+| الأداة                        | وظيفتها                                           | الإذن          |
+| ----------------------------- | ------------------------------------------------- | -------------- |
+| `docwen_info`                 | التحقق من تثبيت DocWen والميزات المتاحة           | قراءة فقط      |
+| `docwen_inspect`              | تحديد صيغة الملف والإجراءات المتاحة               | قراءة فقط      |
+| `docwen_resources`            | استعراض الصيغ والقوالب وأنظمة الترقيم             | قراءة فقط      |
+| `docwen_validate_markdown`    | تحقّق من Markdown واعرض عدد الملاحظات حسب القاعدة | قراءة فقط      |
+| `docwen_convert`              | تحويل الملفات إلى الصيغة المختارة                 | تُفعّل على حدة |
+| `docwen_validate_docx`        | فحص ملف DOCX موجود وحفظ نسخة مع تعليقات           | تُفعّل على حدة |
+| `docwen_number_markdown`      | إضافة أرقام عناوين Markdown أو إزالتها            | تُفعّل على حدة |
+| `docwen_merge_pdfs`           | دمج ملفات PDF بالترتيب المحدد                     | تُفعّل على حدة |
+| `docwen_split_pdf`            | استخراج صفحات PDF المحددة                         | تُفعّل على حدة |
+| `docwen_merge_tables`         | دمج جداول البيانات                                | تُفعّل على حدة |
+| `docwen_merge_images_to_tiff` | دمج الصور في ملف TIFF                             | تُفعّل على حدة |
 
 لإضافة تعليقات التدقيق إلى ملف Word موجود، اسمح بالأداة `docwen_validate_docx` واختر مجلد `outputDir` منفصلًا. يبقى الأصل دون تغيير، ويشير `output.preferred_artifact` إلى النسخة ذات التعليقات. عند تحويل Markdown إلى DOCX، يقبل الكائن الاختياري `docwen_convert.proofread` القيم `enableSymbolPairing` و`enableSymbolCorrection` و`enableTyposRule` و`enableSensitiveWord`. تستخدم القواعد المحذوفة الإعدادات الافتراضية لنسخة DocWen المثبتة، ويُفحص مستند Word الناتج فقط. شغّل `docwen_info` أولًا: إذا لم تتوفر `validate.docx` أو خيار `proofread` للتحويل المختار، فحدّث DocWen قبل استخدامه. لا تنطبق هذه الخيارات على تصدير جداول البيانات.
 

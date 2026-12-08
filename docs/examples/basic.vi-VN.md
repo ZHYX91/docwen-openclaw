@@ -12,7 +12,7 @@ Kiểm tra tệp bằng `docwen_inspect`.
 { "file": "C:\\Documents\\report.docx" }
 ```
 
-Chạy `docwen_convert` và chọn một thư mục đầu ra mới. Tệp Word gốc được giữ nguyên. Chỉ dùng `overwrite: true` nếu muốn thay thế toàn bộ thư mục đầu ra hiện có.
+Chạy `docwen_convert` và chọn một thư mục đầu ra mới. Tệp Word gốc được giữ nguyên.
 
 ```json
 {

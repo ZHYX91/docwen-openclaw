@@ -12,7 +12,7 @@ Gateway가 실행되는 컴퓨터의 절대 경로를 사용하세요. `docwen_i
 { "file": "C:\\Documents\\report.docx" }
 ```
 
-새 출력 폴더를 지정한 뒤 `docwen_convert`를 실행하세요. 원본 Word 문서는 그대로 유지됩니다. 기존 출력 폴더와 그 내용을 모두 바꾸려는 경우에만 `overwrite: true`를 사용하세요.
+새 출력 폴더를 지정한 뒤 `docwen_convert`를 실행하세요. 원본 Word 문서는 그대로 유지됩니다. 기존 출력 폴더와 그 내용을 모두 바꾸려는 경우에만
 
 ```json
 {

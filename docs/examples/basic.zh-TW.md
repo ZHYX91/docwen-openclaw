@@ -12,7 +12,7 @@
 { "file": "C:\\Documents\\report.docx" }
 ```
 
-用 `docwen_convert` 將結果存到新的資料夾，原始 Word 檔案會保留。只有要取代整個既有輸出資料夾時，才設定 `overwrite: true`。
+用 `docwen_convert` 將結果存到新的資料夾，原始 Word 檔案會保留。
 
 ```json
 {

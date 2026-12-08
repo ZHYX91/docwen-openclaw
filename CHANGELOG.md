@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.0 (unreleased)
+
+- Require OpenClaw 2026.10.5 and DocWen Core 0.24.2 or later.
+- Write each result to a new directory. Existing directories and input files are preserved, including when numbering Markdown headings.
+- Return Markdown finding counts and shareable diagnostics, with the full report available through the local DocWen CLI.
+- Add Word proofreading and optional proofreading of Markdown-to-Word exports when Core advertises the operation.
+- Recheck release dependency and toolchain inputs before reusing a candidate.
+
 ## 3.1.6 - 2026-11-30
 
 - Report the same actionable size-limit error for oversized Machine requests and responses. Preserve ordinary initialization errors and identify incompatible protocol versions explicitly.

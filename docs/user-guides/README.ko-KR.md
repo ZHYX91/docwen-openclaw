@@ -4,9 +4,9 @@
 
 OpenClaw에서 DocWen으로 문서를 검사하고 파일을 변환하며 PDF와 스프레드시트를 처리할 수 있습니다. 파일은 OpenClaw Gateway가 실행되는 컴퓨터에 그대로 두고, 같은 컴퓨터에 설치된 DocWen으로 로컬에서 처리합니다.
 
-이 플러그인을 사용하려면 **DocWen 0.12.0 이상**을 별도로 설치하세요. [플러그인 다운로드](https://github.com/ZHYX91/docwen-openclaw/releases).
+이 플러그인을 사용하려면 **DocWen 0.24.2 이상**을 별도로 설치하세요. [플러그인 다운로드](https://github.com/ZHYX91/docwen-openclaw/releases).
 
-**OpenClaw 버전 요구 사항:** Gateway 및 플러그인 API는 `>=2026.7.1-2 <2027.0.0` 범위여야 합니다. 설치 전에 Gateway 버전을 확인하세요. 빌드 SDK의 고정 버전과 실행 중인 Gateway 버전을 똑같이 맞출 필요는 없습니다.
+**OpenClaw 버전 요구 사항.** Gateway 및 플러그인 API `2026.10.5`를 사용하세요.
 
 ## 할 수 있는 일
 
@@ -18,7 +18,7 @@ OpenClaw에서 DocWen으로 문서를 검사하고 파일을 변환하며 PDF와
 
 ## 빠른 시작
 
-1. **DocWen을 별도로 설치하세요.** Gateway가 실행되는 Windows x64 또는 Ubuntu 24.04 x64 컴퓨터에 호환되는 [DocWen 릴리스](https://github.com/ZHYX91/docwen/releases)(0.12.0 이상)를 설치합니다. Windows에서는 `DocWenCLI.exe`, Linux에서는 `DocWenCLI`의 전체 절대 경로를 확인하세요. 이 플러그인을 설치해도 DocWen이 **함께 설치되지는 않습니다**.
+1. **DocWen을 별도로 설치하세요.** Gateway가 실행되는 Windows x64 또는 Ubuntu 24.04 x64 컴퓨터에 호환되는 [DocWen 릴리스](https://github.com/ZHYX91/docwen/releases)(0.24.2 이상)를 설치합니다. Windows에서는 `DocWenCLI.exe`, Linux에서는 `DocWenCLI`의 전체 절대 경로를 확인하세요. 이 플러그인을 설치해도 DocWen이 **함께 설치되지는 않습니다**.
 2. **OpenClaw 플러그인을 설치하세요.** [플러그인 릴리스 페이지](https://github.com/ZHYX91/docwen-openclaw/releases)에서 필요한 `openclaw-docwen-X.Y.Z.tgz` 파일을 내려받고, Gateway가 실행되는 컴퓨터에 설치합니다.
 
    ```sh
@@ -37,7 +37,7 @@ OpenClaw에서 DocWen으로 문서를 검사하고 파일을 변환하며 PDF와
 
 4. **파일을 변경하지 않고 연결을 확인하세요.** OpenClaw에 `docwen_info`를 실행하도록 요청해 DocWen이 준비되었는지 확인합니다. 그런 다음 `docwen_inspect`로 파일을 검사하거나, `docwen_resources`로 형식이나 템플릿을 찾거나, `docwen_validate_markdown`으로 Markdown을 검사할 수 있습니다. 파일을 변환할 때는 해당 도구를 허용하고 출력 폴더를 선택하세요.
 
-변환 도구에는 Gateway 컴퓨터에 있는 입력 파일의 전체 경로와 출력 폴더가 필요합니다. 새 폴더를 선택하세요. `overwrite=true`는 기존 출력 폴더 전체와 그 안의 모든 내용을 교체합니다. Markdown 제목 번호를 변경할 때 `inPlace=true`를 명시적으로 요청하면 원본 파일을 직접 업데이트할 수도 있습니다. 쓰기 결과를 확실히 알 수 없으면 플러그인은 자동으로 다시 시도하지 않습니다. 자주 사용하는 작업은 [사용 예제](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.ko-KR.md)를, 설정 항목은 [설정 참고 문서(영어)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)를 확인하세요.
+변환에는 Gateway 컴퓨터의 절대 경로를 사용합니다. 실행할 때마다 새 출력 폴더를 선택하세요. 기존 폴더와 입력 파일은 그대로 유지됩니다. 쓰기 결과를 확실히 알 수 없으면 플러그인은 자동으로 다시 시도하지 않습니다. 자주 사용하는 작업은 [사용 예제](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.ko-KR.md)를, 설정 항목은 [설정 참고 문서(영어)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)를 확인하세요.
 
 Linux에서 출력 파일시스템을 지원하지 않는다는 메시지가 나오면 Linux 자체 파일시스템에 있는 폴더를 선택하세요. Windows 드라이브를 WSL에 마운트한 경우 이런 문제가 발생할 수 있습니다.
 
@@ -56,7 +56,7 @@ OpenClaw는 로컬 DocWen 실행 파일을 호출합니다. 파일을 검사할 
 | `docwen_info`                 | DocWen 설치 상태와 사용 가능한 기능 확인   | 읽기 전용      |
 | `docwen_inspect`              | 파일 형식과 가능한 작업 확인               | 읽기 전용      |
 | `docwen_resources`            | 형식, 템플릿, 번호 매기기 방식 조회        | 읽기 전용      |
-| `docwen_validate_markdown`    | Markdown을 검사하고 문제 보고              | 읽기 전용      |
+| `docwen_validate_markdown`    | Markdown을 검사하고 규칙별 문제 수 집계    | 읽기 전용      |
 | `docwen_convert`              | 파일을 선택한 형식으로 변환                | 개별 허용 필요 |
 | `docwen_validate_docx`        | 기존 DOCX를 교정하고 주석이 있는 사본 저장 | 개별 허용 필요 |
 | `docwen_number_markdown`      | Markdown 제목 번호 추가 또는 제거          | 개별 허용 필요 |

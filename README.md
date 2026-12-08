@@ -4,9 +4,9 @@
 
 Use DocWen from OpenClaw to check documents, convert files, and work with PDFs and spreadsheets. The files stay on the computer running your OpenClaw Gateway. The plugin uses DocWen installed on that computer to process them locally.
 
-Install **DocWen 0.12.0 or later** separately before using this plugin. [Download the plugin](https://github.com/ZHYX91/docwen-openclaw/releases).
+Install **DocWen 0.24.2 or later** separately before using this plugin. [Download the plugin](https://github.com/ZHYX91/docwen-openclaw/releases).
 
-**OpenClaw requirement:** Gateway / plugin API `>=2026.7.1-2 <2027.0.0`. Check the Gateway version before installing. The build SDK's pinned version is not a requirement to run exactly that Gateway release.
+**OpenClaw requirement.** Use Gateway and plugin API version `2026.10.5`.
 
 ## What you can do
 
@@ -18,7 +18,7 @@ File-changing tools are **off by default**. You choose which ones OpenClaw may u
 
 ## Quick start
 
-1. **Install DocWen separately.** On the Windows x64 or Ubuntu 24.04 x64 computer running your Gateway, install a compatible [DocWen release](https://github.com/ZHYX91/docwen/releases) (0.12.0 or later). Find the full absolute path to `DocWenCLI.exe` on Windows or `DocWenCLI` on Linux. Installing this plugin does **not** install DocWen.
+1. **Install DocWen separately.** On the Windows x64 or Ubuntu 24.04 x64 computer running your Gateway, install a compatible [DocWen release](https://github.com/ZHYX91/docwen/releases) (0.24.2 or later). Find the full absolute path to `DocWenCLI.exe` on Windows or `DocWenCLI` on Linux. Installing this plugin does **not** install DocWen.
 2. **Install the OpenClaw plugin.** Download the matching `openclaw-docwen-X.Y.Z.tgz` asset from [this plugin's release page](https://github.com/ZHYX91/docwen-openclaw/releases) and install it on the Gateway host:
 
    ```sh
@@ -37,11 +37,15 @@ File-changing tools are **off by default**. You choose which ones OpenClaw may u
 
 4. **Test the connection without changing files.** Ask OpenClaw to run `docwen_info` to check that DocWen is ready. Then use `docwen_inspect` to check a file, `docwen_resources` to find a format or template, or `docwen_validate_markdown` to check Markdown. When you want to convert a file, allow the relevant tool and choose its output folder.
 
-Conversion tools need full input paths and an output folder on the Gateway computer. Choose a new folder: `overwrite=true` replaces the entire existing output folder and its contents. Markdown numbering can also update the original file when `inPlace=true` is explicitly requested. If a write's result is uncertain, the plugin will not retry it automatically. See [worked examples](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.en.md) for common tasks and [the configuration reference](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration) for settings.
+Conversion tools take absolute paths on the Gateway computer. Choose a new output folder for each run. Existing folders and input files are left intact. If a write's result is uncertain, the plugin will not retry it automatically. See [worked examples](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.en.md) for common tasks and [the configuration reference](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration) for settings.
 
 On Linux, if the plugin reports that the output filesystem is unsupported, choose a folder on the native Linux filesystem. This can happen with Windows drives mounted in WSL.
 
 **Markdown with images:** For Markdown → Word, first inspect the available `convert.markdown_source.to_docx` capability with `docwen_info`. Provide the Markdown as a `source` document and each linked image explicitly as a `linked_resource`, with a `logicalPath` matching the link written in the Markdown. All physical file paths must be on the Gateway computer. The plugin does not search neighboring folders for images. Add `keepImages`, `ocr`, or `ocrLanguage` only if the selected capability advertises that option; don't add them just to request ordinary embedded images.
+
+To save a complete Markdown proofreading report on the Gateway computer, run the local DocWen command `DocWenCLI validate input.md --report report.json`. The plugin returns counts by rule.
+
+To disable the plugin, run `openclaw plugins disable docwen`. Its output files stay in the folders you chose.
 
 ## How it works
 
@@ -56,7 +60,7 @@ Paths must refer to files on the **Gateway computer**, not another device connec
 | `docwen_info`                 | Check the DocWen installation and available features | Read-only        |
 | `docwen_inspect`              | Identify a file's format and available actions       | Read-only        |
 | `docwen_resources`            | Browse formats, templates, and numbering schemes     | Read-only        |
-| `docwen_validate_markdown`    | Check Markdown and report problems                   | Read-only        |
+| `docwen_validate_markdown`    | Check Markdown and count findings by rule            | Read-only        |
 | `docwen_convert`              | Convert files into the chosen format                 | Allow separately |
 | `docwen_validate_docx`        | Check an existing DOCX and save a copy with comments | Allow separately |
 | `docwen_number_markdown`      | Add or remove Markdown heading numbers               | Allow separately |

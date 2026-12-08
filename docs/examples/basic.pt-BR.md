@@ -12,7 +12,7 @@ Verifique o arquivo com `docwen_inspect`.
 { "file": "C:\\Documents\\report.docx" }
 ```
 
-Execute `docwen_convert` com uma nova pasta de saída. O documento Word original é preservado. Use `overwrite: true` apenas para substituir toda a pasta de saída existente.
+Execute `docwen_convert` com uma nova pasta de saída. O documento Word original é preservado.
 
 ```json
 {

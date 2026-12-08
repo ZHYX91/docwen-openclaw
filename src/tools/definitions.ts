@@ -14,9 +14,8 @@ const outputDirectoryValue = () =>
   Type.String({
     minLength: 1,
     description:
-      "Full path to the output folder on the Gateway computer. Choose a folder that contains none of the input files. All generated files are saved together here.",
+      "Full path to the output folder on the Gateway computer. Choose a new folder for this operation. All generated files are saved together here.",
   });
-const overwriteValue = () => Type.Optional(Type.Boolean({ default: false }));
 const proofreadingProperties = () => ({
   enableSymbolPairing: Type.Optional(Type.Boolean()),
   enableSymbolCorrection: Type.Optional(Type.Boolean()),
@@ -128,7 +127,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
           inputs: Type.Array(typedInputValue(), { minItems: 1 }),
           to: Type.String({ minLength: 1 }),
           outputDir: outputDirectoryValue(),
-          overwrite: overwriteValue(),
           template: Type.Optional(templateIdValue()),
           optimization: Type.Optional(
             Type.String({
@@ -165,7 +163,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         {
           file: pathValue(),
           outputDir: outputDirectoryValue(),
-          overwrite: overwriteValue(),
           ...proofreadingProperties(),
         },
         { additionalProperties: false },
@@ -176,16 +173,13 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
     tool({
       name: "docwen_number_markdown",
       label: "Number Markdown headings",
-      description:
-        "Add or remove heading numbers. Save a new result, or update the original only when explicitly allowed.",
+      description: "Add or remove heading numbers. Save a separate copy in a new folder.",
       parameters: Type.Object(
         {
           file: pathValue(),
           operation: Type.Union([Type.Literal("add"), Type.Literal("remove")]),
           scheme: Type.Optional(Type.String({ minLength: 1 })),
-          outputDir: Type.Optional(outputDirectoryValue()),
-          inPlace: Type.Optional(Type.Boolean({ default: false })),
-          overwrite: overwriteValue(),
+          outputDir: outputDirectoryValue(),
         },
         { additionalProperties: false },
       ),
@@ -200,7 +194,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         {
           inputs: Type.Array(typedInputValue(), { minItems: 2 }),
           outputDir: outputDirectoryValue(),
-          overwrite: overwriteValue(),
         },
         { additionalProperties: false },
       ),
@@ -216,7 +209,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
           file: pathValue(),
           pages: Type.String({ minLength: 1, pattern: "^[0-9,\\-]+$" }),
           outputDir: outputDirectoryValue(),
-          overwrite: overwriteValue(),
         },
         { additionalProperties: false },
       ),
@@ -233,7 +225,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
           mode: Type.Union([Type.Literal("row"), Type.Literal("col"), Type.Literal("cell")]),
           offsetRange: Type.Optional(Type.Integer({ minimum: 0, maximum: 50 })),
           outputDir: outputDirectoryValue(),
-          overwrite: overwriteValue(),
         },
         { additionalProperties: false },
       ),
@@ -248,7 +239,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         {
           inputs: Type.Array(typedInputValue(), { minItems: 2 }),
           outputDir: outputDirectoryValue(),
-          overwrite: overwriteValue(),
           keepAlpha: Type.Optional(Type.Boolean()),
           mode: Type.Optional(Type.Union([Type.Literal("smart"), Type.Literal("rgb"), Type.Literal("RGB")])),
         },

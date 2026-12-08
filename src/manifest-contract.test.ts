@@ -43,7 +43,7 @@ describe("package and manifest contracts", () => {
       expect.arrayContaining(["dist", "openclaw.plugin.json", "skills", "README.md", "LICENSE"]),
     );
     expect(pkg.openclaw.extensions).toEqual(["./dist/index.js"]);
-    expect(pkg.openclaw.compat.pluginApi).toBe(">=2026.7.1-2 <2027.0.0");
+    expect(pkg.openclaw.compat.pluginApi).toBe("2026.10.5");
   });
 
   it("keeps all localized setup guides aligned with Gateway compatibility and linked-image admission", () => {
@@ -79,7 +79,7 @@ describe("package and manifest contracts", () => {
         `Example ${index + 1} must pass the public ${name} schema`,
       ).toBe(true);
     }
-    expect(pkg.openclaw.compat.minGatewayVersion).toBe("2026.7.1-2");
+    expect(pkg.openclaw.compat.minGatewayVersion).toBe("2026.10.5");
     for (const locale of locales) {
       const filename = locale === "en" ? "../README.md" : `../docs/user-guides/README.${locale}.md`;
       const readme = readFileSync(fileURLToPath(new URL(filename, import.meta.url)), "utf8");

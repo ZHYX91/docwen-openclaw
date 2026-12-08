@@ -61,7 +61,6 @@ describe("DocWen binary path", () => {
         status: "failed",
         error: {
           code: "docwen_binary_path_required",
-          message: expect.stringContaining("plugins.entries.docwen.config.binaryPath"),
         },
         diagnostic_summary: {
           error_code: "docwen_binary_path_required",

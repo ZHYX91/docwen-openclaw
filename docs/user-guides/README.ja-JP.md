@@ -4,9 +4,9 @@
 
 OpenClaw から DocWen を使って、文書のチェック、ファイルの変換、PDF やスプレッドシートの処理を行えます。ファイルは OpenClaw Gateway が動作するコンピューター上に置いたまま、そのコンピューターにインストールされた DocWen でローカル処理します。
 
-このプラグインを使う前に、**DocWen 0.12.0 以降**を別途インストールしてください。[プラグインをダウンロード](https://github.com/ZHYX91/docwen-openclaw/releases)。
+このプラグインを使う前に、**DocWen 0.24.2 以降**を別途インストールしてください。[プラグインをダウンロード](https://github.com/ZHYX91/docwen-openclaw/releases)。
 
-**OpenClaw の必要バージョン：** Gateway／プラグイン API は `>=2026.7.1-2 <2027.0.0` です。インストール前に Gateway のバージョンを確認してください。ビルド SDK の固定バージョンと Gateway の実行バージョンを一致させる必要はありません。
+**OpenClaw の必要バージョン。** Gateway とプラグイン API は `2026.10.5` を使用してください。
 
 ## できること
 
@@ -18,7 +18,7 @@ OpenClaw から DocWen を使って、文書のチェック、ファイルの変
 
 ## はじめに
 
-1. **DocWen を別途インストールします。** Gateway が動作する Windows x64 または Ubuntu 24.04 x64 のコンピューターに、対応する [DocWen リリース](https://github.com/ZHYX91/docwen/releases)（0.12.0 以降）をインストールしてください。Windows では `DocWenCLI.exe`、Linux では `DocWenCLI` の絶対パスを確認します。このプラグインをインストールしても、DocWen は**インストールされません**。
+1. **DocWen を別途インストールします。** Gateway が動作する Windows x64 または Ubuntu 24.04 x64 のコンピューターに、対応する [DocWen リリース](https://github.com/ZHYX91/docwen/releases)（0.24.2 以降）をインストールしてください。Windows では `DocWenCLI.exe`、Linux では `DocWenCLI` の絶対パスを確認します。このプラグインをインストールしても、DocWen は**インストールされません**。
 2. **OpenClaw プラグインをインストールします。** [プラグインのリリースページ](https://github.com/ZHYX91/docwen-openclaw/releases)から該当する `openclaw-docwen-X.Y.Z.tgz` をダウンロードし、Gateway が動作するコンピューターでインストールします。
 
    ```sh
@@ -37,7 +37,7 @@ OpenClaw から DocWen を使って、文書のチェック、ファイルの変
 
 4. **ファイルを変更せずに接続を確認します。** OpenClaw に `docwen_info` の実行を依頼し、DocWen が使える状態か確認してください。次に、`docwen_inspect` でファイルを調べる、`docwen_resources` で形式やテンプレートを探す、`docwen_validate_markdown` で Markdown をチェックするといった操作を試せます。ファイルを変換するときは、必要なツールを許可して出力フォルダーを選びます。
 
-変換ツールには、Gateway が動作するコンピューター上の入力ファイルのフルパスと、出力フォルダーが必要です。新しいフォルダーを選んでください。`overwrite=true` を指定すると、既存の出力フォルダーを中身ごとすべて置き換えます。Markdown の見出し番号を変更する場合は、`inPlace=true` を明示的に指定すると元のファイルも更新できます。書き込みが成功したかどうか判断できない場合、プラグインは自動で再試行しません。よく使う操作は[使用例](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.ja-JP.md)、設定項目は[設定リファレンス（英語）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)を参照してください。
+変換には Gateway コンピューター上の絶対パスを使用します。実行ごとに新しい出力フォルダーを選んでください。既存のフォルダーと入力ファイルは保持されます。 書き込みが成功したかどうか判断できない場合、プラグインは自動で再試行しません。よく使う操作は[使用例](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.ja-JP.md)、設定項目は[設定リファレンス（英語）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)を参照してください。
 
 Linux で出力先のファイルシステムが未対応と表示された場合は、Linux ネイティブのファイルシステム上にあるフォルダーを選んでください。Windows のドライブを WSL にマウントしている場合などに、この問題が起きることがあります。
 
@@ -56,7 +56,7 @@ OpenClaw はローカルの DocWen 実行ファイルを呼び出します。フ
 | `docwen_info`                 | DocWen のインストール状態と利用できる機能を確認  | 読み取り専用     |
 | `docwen_inspect`              | ファイル形式と利用できる操作を確認               | 読み取り専用     |
 | `docwen_resources`            | 形式、テンプレート、番号付け方式を参照           | 読み取り専用     |
-| `docwen_validate_markdown`    | Markdown をチェックして問題を報告                | 読み取り専用     |
+| `docwen_validate_markdown`    | Markdown を校正し、ルールごとの指摘件数を表示    | 読み取り専用     |
 | `docwen_convert`              | ファイルを指定した形式に変換                     | 個別の許可が必要 |
 | `docwen_validate_docx`        | 既存の DOCX を校正し、コメント付きのコピーを保存 | 個別の許可が必要 |
 | `docwen_number_markdown`      | Markdown の見出し番号を追加・削除                | 個別の許可が必要 |

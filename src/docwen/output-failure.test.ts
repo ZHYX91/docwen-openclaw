@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { atomicReplaceFile } from "./output-transaction.js";
+import { atomicCommitBundle, preflightOutputDirectory } from "./output-transaction.js";
+import { oneArtifactBundle } from "./test-fixtures.js";
 import type * as PublishPathModule from "./publish-path.js";
 import type * as OutputLockModule from "./output-lock.js";
 
@@ -19,7 +19,7 @@ vi.mock("./output-lock.js", async (original) => {
         ...lock,
         assertHeld: () => {
           checks++;
-          if (injected.mode === "lost_lock" && checks === 3)
+          if (injected.mode === "lost_lock" && checks === 2)
             throw Object.assign(new Error("output lock lost"), { code: "ELOCKLOST" });
           lock.assertHeld();
         },
@@ -36,7 +36,7 @@ vi.mock("./publish-path.js", async (original) => {
       if (injected.mode === "probe")
         throw Object.assign(new Error("unsupported filesystem"), { code: "ENOTSUP" });
       await actual.publishPathNoReplace(...args);
-      if (injected.mode === "commit" && injected.calls === 2)
+      if (injected.mode === "commit" && injected.calls === 1)
         throw Object.assign(new Error("publication acknowledgement lost"), { code: "EIO" });
     },
   };
@@ -49,47 +49,39 @@ async function input() {
   injected.calls = 0;
   const root = await mkdtemp(path.join(tmpdir(), "docwen-output-failure-"));
   roots.push(root);
-  const destination = path.join(root, "source.md"),
-    replacement = path.join(root, "replacement.md");
-  await writeFile(destination, "original");
-  await writeFile(replacement, "new");
-  return {
-    root,
-    destination,
-    replacement,
-    expected: { sizeBytes: 3, sha256: createHash("sha256").update("new").digest("hex") },
-  };
+  const destination = path.join(root, "result");
+  return { root, destination, bundle: await oneArtifactBundle(root, "failure", "new") };
 }
+
 describe("uncertain filesystem results", () => {
-  it("restores the original if the lock is lost before final publication", async () => {
+  it("publishes nothing when the lock is lost before commit", async () => {
     injected.mode = "lost_lock";
-    const value = await input();
-    await expect(
-      atomicReplaceFile(value.destination, value.replacement, value.expected),
-    ).rejects.toMatchObject({ publication: { state: "not_published" } });
-    expect(await readFile(value.destination, "utf8")).toBe("original");
-    expect(await readdir(value.root)).toEqual(["replacement.md", "source.md"]);
+    const { root, destination, bundle } = await input();
+    await expect(atomicCommitBundle(bundle, destination)).rejects.toMatchObject({
+      publication: { state: "not_published" },
+    });
+    expect(await readdir(root)).toEqual(["staging-failure"]);
   });
-  it("rejects unsupported filesystems before moving the original", async () => {
+
+  it("rejects an unsupported filesystem during preflight without leaving output", async () => {
     injected.mode = "probe";
-    const value = await input();
-    await expect(
-      atomicReplaceFile(value.destination, value.replacement, value.expected),
-    ).rejects.toMatchObject({ publication: { state: "not_published" } });
-    expect(await readFile(value.destination, "utf8")).toBe("original");
-    expect(await readdir(value.root)).toEqual(["replacement.md", "source.md"]);
+    const { root, destination } = await input();
+    await expect(preflightOutputDirectory(destination)).rejects.toMatchObject({
+      code: "docwen_output_filesystem_unsupported",
+      publication: { state: "not_published" },
+    });
+    expect(await readdir(root)).toEqual(["staging-failure"]);
     expect(injected.calls).toBe(1);
   });
-  it("keeps the output and recovery material when a completed publication loses acknowledgement", async () => {
+
+  it("keeps the result and recovery directory if publication loses acknowledgement", async () => {
     injected.mode = "commit";
-    const value = await input();
-    const failure = await atomicReplaceFile(value.destination, value.replacement, value.expected).catch(
-      (error: unknown) => error,
-    );
+    const { destination, bundle } = await input();
+    const failure = await atomicCommitBundle(bundle, destination).catch((error: unknown) => error);
     expect(failure).toMatchObject({ publication: { state: "unconfirmed", retry: "do_not_retry" } });
-    const backup = (failure as { publication: { recovery: { backup: string } } }).publication.recovery.backup;
-    expect(await readFile(backup, "utf8")).toBe("original");
-    expect(await readFile(value.destination, "utf8")).toBe("new");
-    expect(injected.calls).toBe(2);
+    const recovery = (failure as { publication: { recovery: { staging: string } } }).publication.recovery;
+    expect((await lstat(recovery.staging)).isDirectory()).toBe(true);
+    expect(await readFile(path.join(destination, "result.md"), "utf8")).toBe("new");
+    expect(injected.calls).toBe(1);
   });
 });

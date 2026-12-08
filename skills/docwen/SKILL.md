@@ -42,14 +42,14 @@ Before calling a write tool:
 - linked images are embedded by that Markdown-to-DOCX capability without a `keepImages` flag. Omit `keepImages`, `ocr`, and `ocrLanguage` for this task unless the selected capability explicitly advertises the corresponding options. A request to preserve images or avoid OCR does not authorize unsupported flags, even `ocr=false`;
 - when the caller already supplies resolved-document JSON for `convert.markdown.to_docx`, pass exactly one `neutral_document` with `kind="document"` and one `numbering_export_plan` with `kind="resource"`; do not mix `source`, linked images, bibliography, citation styles, or extra inputs into this separate capability;
 - treat `outputDir` as one complete Artifact Bundle, not as a single output filename;
-- do not set `overwrite=true` unless the user explicitly authorized replacement of that exact directory;
+- require a new absolute output directory for each write and preserve the input files and every existing destination;
 - preserve the caller's input order for merge operations;
 - do not retry a write automatically after it starts;
 - list every committed artifact and identify the preferred file when `output.preferred_artifact` contains a path. For peer outputs this field can be `null`.
 
-`docwen_number_markdown` requires exactly one of an explicit `outputDir` or explicit `inPlace=true`. Never infer in-place modification. An in-place operation is bound to the source version read at task start; if the source changes while DocWen is preparing the result, report the conflict and leave the newer file untouched.
+Markdown numbering writes a separate copy. Markdown proofreading reports counts by rule. Suggest running the local DocWen CLI with the report option when the user needs full findings.
 
-Read `status` and `publication.state` before reporting a write result. `published` results include valid output paths even when `status="warning"`; report `publication.warnings` without repeating the write. `unconfirmed` means publication or restoration could not be confirmed: preserve and report `publication.recovery`, and do not retry or delete its paths automatically. `not_published` means no new output was committed; review the reported failure before another attempt. Always honor `publication.retry`; cleanup failures never authorize another write.
+Read `status` and `publication.state` before reporting a write result. `published` results include valid output paths even when `status="warning"`; report `diagnostic_summary.warning_codes` without repeating the write. `unconfirmed` means publication could not be confirmed: preserve and report `publication.recovery`, and do not retry or delete its paths automatically. `not_published` means no new output was committed; review the reported failure before another attempt. Always honor `publication.retry`; cleanup failures never authorize another write.
 
 When the user needs to preview, copy or share diagnostics, show only the returned `diagnostic_summary` as JSON and use exactly that object for copying. Do not add raw errors, full tool results, reports, paths, configuration, document text or command lines. Operational output and recovery paths remain available separately for the current task; they are not part of the shareable diagnostic summary.
 
@@ -57,7 +57,7 @@ Use `diagnostic_summary.recovery_action` to explain the next step. Reprepare a c
 
 ## Artifact semantics
 
-The Bundle's `document`, `fragment`, and `resource` kinds and its relations describe output semantics. They do not authorize another product's page, node, or workspace structure. Preserve the complete committed Bundle directory unless the user explicitly requests a later import or cleanup operation. Use the returned Bundle for hashes and relationships; the output contains only declared logical artifacts, with no hidden consumer manifest.
+The Bundle's `document`, `fragment`, and `resource` kinds and its relations describe output semantics. They do not authorize another product's page, node, or workspace structure. Preserve the complete committed Bundle directory unless the user explicitly requests a later import or cleanup operation. Use the returned output paths to locate the committed files.
 
 A DocWen template is a resource identity, not a host path. Treat `origin`, `is_default`, and other template metadata returned by newer DocWen builds as descriptive facts; the canonical `id` remains the only value sent back in conversion requests.
 

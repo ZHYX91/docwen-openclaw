@@ -92,12 +92,21 @@ describe("public OpenClaw entry point", () => {
     expect(convertWith([neutral, { ...plan, kind: "document" }])).toBe(false);
   });
 
+  it("requires a new output path and exposes no replacement flags for numbering", () => {
+    const numbering = registerTools().find(({ tool }) => tool.name === "docwen_number_markdown")!.tool;
+    const request = { file: "/inputs/note.md", operation: "add", outputDir: "/results/numbered" };
+    expect(Check(numbering.parameters, request)).toBe(true);
+    expect(Check(numbering.parameters, { file: request.file, operation: "add" })).toBe(false);
+    expect(Check(numbering.parameters, { ...request, inPlace: true })).toBe(false);
+    expect(Check(numbering.parameters, { ...request, overwrite: true })).toBe(false);
+  });
+
   it("keeps output placement guidance on the registered split tool", () => {
     const split = registerTools().find(({ tool }) => tool.name === "docwen_split_pdf")!.tool;
     const output = (split.parameters as TSchema & { properties: { outputDir: { description: string } } })
       .properties.outputDir;
     expect(output.description).toContain("Full path to the output folder on the Gateway computer");
-    expect(output.description).toContain("contains none of the input files");
+    expect(output.description).toContain("Choose a new folder");
     expect(output.description).toContain("All generated files are saved together");
   });
 });

@@ -4,9 +4,9 @@
 
 Usa DocWen desde OpenClaw para revisar documentos, convertir archivos y trabajar con PDF y hojas de cálculo. Los archivos permanecen en el equipo que ejecuta tu Gateway de OpenClaw. El plugin los procesa localmente con DocWen instalado en ese equipo.
 
-Instala **DocWen 0.12.0 o posterior** por separado antes de usar este plugin. [Descargar el plugin](https://github.com/ZHYX91/docwen-openclaw/releases).
+Instala **DocWen 0.24.2 o posterior** por separado antes de usar este plugin. [Descargar el plugin](https://github.com/ZHYX91/docwen-openclaw/releases).
 
-**Requisito de OpenClaw:** Gateway y API del complemento `>=2026.7.1-2 <2027.0.0`. Comprueba la versión de Gateway antes de instalar; la versión del SDK fijada para compilar no obliga a ejecutar exactamente esa versión de Gateway.
+**Requisito de OpenClaw.** Usa la versión `2026.10.5` del Gateway y de la API de plugins.
 
 ## Qué puedes hacer
 
@@ -18,7 +18,7 @@ Las herramientas que crean o modifican archivos están **desactivadas por defect
 
 ## Inicio rápido
 
-1. **Instala DocWen por separado.** En el equipo Windows x64 o Ubuntu 24.04 x64 que ejecuta tu Gateway, instala una [versión compatible de DocWen](https://github.com/ZHYX91/docwen/releases) (0.12.0 o posterior). Localiza la ruta absoluta completa de `DocWenCLI.exe` en Windows o de `DocWenCLI` en Linux. Instalar este plugin **no** instala DocWen.
+1. **Instala DocWen por separado.** En el equipo Windows x64 o Ubuntu 24.04 x64 que ejecuta tu Gateway, instala una [versión compatible de DocWen](https://github.com/ZHYX91/docwen/releases) (0.24.2 o posterior). Localiza la ruta absoluta completa de `DocWenCLI.exe` en Windows o de `DocWenCLI` en Linux. Instalar este plugin **no** instala DocWen.
 2. **Instala el plugin de OpenClaw.** Descarga el archivo `openclaw-docwen-X.Y.Z.tgz` correspondiente desde la [página de versiones del plugin](https://github.com/ZHYX91/docwen-openclaw/releases) e instálalo en el equipo del Gateway:
 
    ```sh
@@ -37,7 +37,7 @@ Las herramientas que crean o modifican archivos están **desactivadas por defect
 
 4. **Prueba la conexión sin modificar archivos.** Pide a OpenClaw que ejecute `docwen_info` para comprobar que DocWen está listo. Después, usa `docwen_inspect` para examinar un archivo, `docwen_resources` para buscar un formato o una plantilla, o `docwen_validate_markdown` para revisar Markdown. Cuando quieras convertir un archivo, permite la herramienta correspondiente y elige su carpeta de salida.
 
-Las herramientas de conversión necesitan las rutas completas de los archivos de entrada y una carpeta de salida en el equipo del Gateway. Elige una carpeta nueva: `overwrite=true` sustituye toda la carpeta de salida existente y su contenido. La numeración de Markdown también puede modificar el archivo original si se solicita explícitamente `inPlace=true`. Si el resultado de una escritura es incierto, el plugin no la reintenta automáticamente. Consulta los [ejemplos](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.es-ES.md) para tareas habituales y la [referencia de configuración (en inglés)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration) para los ajustes.
+Las conversiones requieren rutas absolutas en el equipo del Gateway. Elige una carpeta de salida nueva en cada operación. Se conservan las carpetas existentes y los archivos de entrada. Si el resultado de una escritura es incierto, el plugin no la reintenta automáticamente. Consulta los [ejemplos](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.es-ES.md) para tareas habituales y la [referencia de configuración (en inglés)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration) para los ajustes.
 
 En Linux, si el plugin indica que el sistema de archivos de salida no es compatible, elige una carpeta en un sistema de archivos nativo de Linux. Esto puede ocurrir con unidades de Windows montadas en WSL.
 
@@ -56,7 +56,7 @@ Las rutas deben apuntar a archivos en **el equipo del Gateway**, no en otro disp
 | `docwen_info`                 | Comprobar la instalación de DocWen y las funciones disponibles  | Solo lectura          |
 | `docwen_inspect`              | Identificar el formato de un archivo y las acciones disponibles | Solo lectura          |
 | `docwen_resources`            | Explorar formatos, plantillas y esquemas de numeración          | Solo lectura          |
-| `docwen_validate_markdown`    | Revisar Markdown e informar de problemas                        | Solo lectura          |
+| `docwen_validate_markdown`    | Revisar Markdown y contar hallazgos por regla                   | Solo lectura          |
 | `docwen_convert`              | Convertir archivos al formato elegido                           | Permitir por separado |
 | `docwen_validate_docx`        | Revisar un DOCX existente y guardar una copia con comentarios   | Permitir por separado |
 | `docwen_number_markdown`      | Añadir o quitar la numeración de los títulos Markdown           | Permitir por separado |

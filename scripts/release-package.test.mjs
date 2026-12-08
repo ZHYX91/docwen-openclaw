@@ -71,7 +71,7 @@ describe("release tarball verification", () => {
           packageOverrides: {
             openclaw: {
               extensions: ["./dist/index.js"],
-              compat: { pluginApi: "*", minGatewayVersion: "2026.7.1-2" },
+              compat: { pluginApi: "*", minGatewayVersion: "2026.10.5" },
               build: {
                 openclawVersion: OPENCLAW_BUILD_VERSION,
                 pluginSdkVersion: OPENCLAW_BUILD_VERSION,
@@ -91,7 +91,7 @@ describe("release tarball verification", () => {
   it.each(["openclawVersion", "pluginSdkVersion"])("rejects stale packaged %s metadata", (field) => {
     const openclaw = {
       extensions: ["./dist/index.js"],
-      compat: { pluginApi: ">=2026.7.1-2 <2027.0.0", minGatewayVersion: "2026.7.1-2" },
+      compat: { pluginApi: "2026.10.5", minGatewayVersion: "2026.10.5" },
       build: { openclawVersion: OPENCLAW_BUILD_VERSION, pluginSdkVersion: OPENCLAW_BUILD_VERSION },
     };
     openclaw.build[field] = "2026.9.5";

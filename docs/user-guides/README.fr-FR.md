@@ -4,9 +4,9 @@
 
 Utilisez DocWen depuis OpenClaw pour vérifier des documents, convertir des fichiers et travailler avec des PDF et des feuilles de calcul. Les fichiers restent sur l’ordinateur qui exécute votre Gateway OpenClaw. Le plugin les traite localement avec DocWen installé sur cet ordinateur.
 
-Installez séparément **DocWen 0.12.0 ou ultérieur** avant d’utiliser ce plugin. [Télécharger le plugin](https://github.com/ZHYX91/docwen-openclaw/releases).
+Installez séparément **DocWen 0.24.2 ou ultérieur** avant d’utiliser ce plugin. [Télécharger le plugin](https://github.com/ZHYX91/docwen-openclaw/releases).
 
-**Version d’OpenClaw requise :** la Gateway et l’API du plugin doivent respecter `>=2026.7.1-2 <2027.0.0`. Vérifiez la version de la Gateway avant l’installation ; la version du SDK figée pour la compilation n’impose pas une version identique de la Gateway.
+**Version d’OpenClaw requise.** Utilisez la version `2026.10.5` de la Gateway et de l’API des plugins.
 
 ## Ce que vous pouvez faire
 
@@ -18,7 +18,7 @@ Les outils qui créent ou modifient des fichiers sont **désactivés par défaut
 
 ## Démarrage rapide
 
-1. **Installer DocWen séparément.** Sur l’ordinateur Windows x64 ou Ubuntu 24.04 x64 qui exécute votre Gateway, installez une [version compatible de DocWen](https://github.com/ZHYX91/docwen/releases) (0.12.0 ou ultérieur). Repérez le chemin absolu complet de `DocWenCLI.exe` sous Windows ou de `DocWenCLI` sous Linux. L’installation de ce plugin **n’installe pas** DocWen.
+1. **Installer DocWen séparément.** Sur l’ordinateur Windows x64 ou Ubuntu 24.04 x64 qui exécute votre Gateway, installez une [version compatible de DocWen](https://github.com/ZHYX91/docwen/releases) (0.24.2 ou ultérieur). Repérez le chemin absolu complet de `DocWenCLI.exe` sous Windows ou de `DocWenCLI` sous Linux. L’installation de ce plugin **n’installe pas** DocWen.
 2. **Installer le plugin OpenClaw.** Téléchargez le fichier `openclaw-docwen-X.Y.Z.tgz` correspondant à la version souhaitée depuis la [page de publication du plugin](https://github.com/ZHYX91/docwen-openclaw/releases), puis installez-le sur l’ordinateur du Gateway :
 
    ```sh
@@ -37,7 +37,7 @@ Les outils qui créent ou modifient des fichiers sont **désactivés par défaut
 
 4. **Tester la connexion sans modifier de fichiers.** Demandez à OpenClaw d’exécuter `docwen_info` pour vérifier que DocWen est prêt. Utilisez ensuite `docwen_inspect` pour examiner un fichier, `docwen_resources` pour trouver un format ou un modèle, ou `docwen_validate_markdown` pour vérifier du Markdown. Pour convertir un fichier, autorisez l’outil correspondant et choisissez son dossier de sortie.
 
-Les outils de conversion ont besoin des chemins complets des fichiers d’entrée et d’un dossier de sortie sur l’ordinateur du Gateway. Choisissez un nouveau dossier : `overwrite=true` remplace l’intégralité du dossier de sortie existant et de son contenu. La numérotation Markdown peut aussi modifier le fichier original si `inPlace=true` est explicitement demandé. Si le résultat d’une écriture est incertain, le plugin ne la relance pas automatiquement. Consultez les [exemples](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.fr-FR.md) pour les tâches courantes et la [référence de configuration (en anglais)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration) pour les réglages.
+Les conversions utilisent des chemins absolus sur l’ordinateur du Gateway. Choisissez un nouveau dossier de sortie pour chaque opération. Les dossiers existants et les fichiers d’entrée sont conservés. Si le résultat d’une écriture est incertain, le plugin ne la relance pas automatiquement. Consultez les [exemples](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.fr-FR.md) pour les tâches courantes et la [référence de configuration (en anglais)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration) pour les réglages.
 
 Sous Linux, si le plugin indique que le système de fichiers de sortie n’est pas pris en charge, choisissez un dossier sur un système de fichiers Linux natif. Cela peut se produire avec des disques Windows montés dans WSL.
 
@@ -56,7 +56,7 @@ Les chemins doivent désigner des fichiers sur **l’ordinateur du Gateway**, et
 | `docwen_info`                 | Vérifier l’installation de DocWen et les fonctions disponibles | Lecture seule          |
 | `docwen_inspect`              | Identifier le format d’un fichier et les actions disponibles   | Lecture seule          |
 | `docwen_resources`            | Parcourir les formats, modèles et schémas de numérotation      | Lecture seule          |
-| `docwen_validate_markdown`    | Vérifier le Markdown et signaler les problèmes                 | Lecture seule          |
+| `docwen_validate_markdown`    | Vérifier Markdown et compter les résultats par règle           | Lecture seule          |
 | `docwen_convert`              | Convertir des fichiers dans le format choisi                   | À autoriser séparément |
 | `docwen_validate_docx`        | Vérifier un DOCX existant et enregistrer une copie commentée   | À autoriser séparément |
 | `docwen_number_markdown`      | Ajouter ou retirer la numérotation des titres Markdown         | À autoriser séparément |

@@ -1,6 +1,8 @@
 """Exercise a verified plugin archive through the real installed Gateway."""
 
 import hashlib
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
@@ -10,6 +12,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+from threading import Thread
 import time
 import urllib.request
 import zipfile
@@ -72,7 +75,7 @@ def await_gateway(gateway, url):
     raise TimeoutError("Gateway startup timed out")
 
 
-def observe_round_trip(url, token, work, core_version, *, evidence_dir=None, require_proofreading=False):
+def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
     info = invoke(url, token, "docwen_info", {})
     assert info["server"]["version"] == core_version
     protocol = info["machine_protocol"]
@@ -93,14 +96,14 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None, req
     outputs = {}
     files = [("docx", docx), ("markdown", markdown)]
     capabilities = {item["capability_id"]: item for item in info["capabilities"]}
-    if require_proofreading:
-        assert capabilities.get("validate.docx", {}).get("availability") == "available"
-        assert "proofread" in capabilities["convert.markdown_source.to_docx"]["options_schema"]["properties"]
+    assert capabilities.get("validate.docx", {}).get("availability") == "available"
+    assert "proofread" in capabilities["convert.markdown_source.to_docx"]["options_schema"]["properties"]
     rules = {
         "enableSymbolPairing": False, "enableSymbolCorrection": True,
         "enableTyposRule": False, "enableSensitiveWord": False,
     }
     original_docx = docx.read_bytes()
+    (work / "conversation-input.docx").write_bytes(original_docx)
     if capabilities.get("validate.docx", {}).get("availability") == "available":
         destination = work / "checked-word"
         result = invoke(url, token, "docwen_validate_docx", {
@@ -238,6 +241,104 @@ def observe_source_core_cases(url, token, work, source_core, record, evidence_di
     return outputs
 
 
+@contextmanager
+def conversation_provider(source, output):
+    """A deterministic loopback provider exercises real agent tool policy and dispatch."""
+    observed = set()
+
+    class Provider(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_POST(self):
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert self.path == "/v1/chat/completions"
+            messages = request["messages"]
+            tools = {tool["function"]["name"] for tool in request.get("tools", [])}
+            actor = next((line for line in ("Read-only check", "Authorized check")
+                          if any(m["role"] == "user" and line in str(m.get("content")) for m in messages)), None)
+            mutating = {"docwen_validate_docx", "docwen_convert", "docwen_number_markdown"}
+            pending = []
+            if actor == "Read-only check" and "docwen_info" in tools and not tools & mutating:
+                observed.add("readOnly")
+                delta = {"content": "Document writes are unavailable."}
+            elif actor == "Authorized check" and "docwen_validate_docx" in tools:
+                replies = [m for m in messages if m["role"] == "tool"]
+                if replies:
+                    content = str(replies[-1].get("content"))
+                    assert "preferred_artifact" in content and str(output) in content, content
+                    copies = list(output.glob("*.docx"))
+                    assert len(copies) == 1
+                    observed.add("annotatedCopy")
+                    delta = {"content": str(copies[0])}
+                else:
+                    pending = [{
+                        "index": 0,
+                        "id": "call_docwen_proofread",
+                        "type": "function",
+                        "function": {
+                            "name": "docwen_validate_docx",
+                            "arguments": json.dumps({"file": str(source), "outputDir": str(output),
+                                                     "enableSymbolCorrection": True}),
+                        },
+                    }]
+                    delta = {"tool_calls": pending}
+            else:
+                error = json.dumps({"error": {"message": f"Unexpected agent policy: {actor}, {sorted(tools)}"}}).encode()
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(error)))
+                self.end_headers()
+                self.wfile.write(error)
+                return
+
+            frames = [{"role": "assistant"}, delta, {}]
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for index, frame in enumerate(frames):
+                chunk = {"id": "chatcmpl-docwen-test", "object": "chat.completion.chunk",
+                         "created": 1, "model": "docwen-smoke",
+                         "choices": [{"index": 0, "delta": frame,
+                                      "finish_reason": ("tool_calls" if pending else "stop") if index == 2 else None}]}
+                self.wfile.write(("data: " + json.dumps(chunk) + "\n\n").encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/v1", observed
+        finally:
+            server.shutdown()
+            worker.join(timeout=5)
+
+
+def observe_conversations(node, cli, work, env, observed, source, output):
+    original = source.read_bytes()
+    for agent, prompt in (
+        ("reader", "Read-only check. Please proofread the Word document."),
+        ("main", "Authorized check. Please proofread the Word document and return the annotated file."),
+    ):
+        reply = subprocess.run(
+            [node, cli, "agent", "--agent", agent, "--session-key", "docwen-proofread-smoke",
+             "--thinking", "off", "--timeout", "45", "--message", prompt, "--json"],
+            cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=65,
+        )
+        assert reply.returncode == 0, reply.stderr[-1500:]
+        assert "falling back to embedded" not in reply.stderr.lower(), reply.stderr[-1500:]
+        if agent == "reader":
+            assert "Document writes are unavailable." in reply.stdout
+            assert not output.exists(), "read-only agent produced a write"
+        else:
+            copies = list(output.glob("*.docx"))
+            assert len(copies) == 1 and str(copies[0]) in reply.stdout
+            assert_proofread_copy(copies[0])
+    assert observed == {"readOnly", "annotatedCopy"}, observed
+    assert source.read_bytes() == original
+    return {"provider": "deterministic loopback", "readOnly": True, "annotatedCopy": True, "sourceUnchanged": True}
+
+
 def verify(candidate, core, core_version, *, source_integration=False, evidence_dir=None, source_core=None):
     record = read_json(candidate / ("SOURCE_PACKAGE.json" if source_integration else "CANDIDATE.json"))
     if source_integration:
@@ -261,8 +362,16 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
     cli = Path("node_modules/openclaw/openclaw.mjs").resolve(strict=True)
     node = shutil.which("node")
     assert node, "Node.js is required for the installed Gateway"
-    with tempfile.TemporaryDirectory(prefix="docwen-openclaw-gateway-") as temporary:
+    with (
+        tempfile.TemporaryDirectory(prefix="docwen-openclaw-gateway-") as temporary,
+        conversation_provider(
+            Path(temporary).resolve() / "work" / "conversation-input.docx",
+            Path(temporary).resolve() / "work" / "conversation-proofread",
+        ) as (provider_url, conversations),
+    ):
         root = Path(temporary).resolve()
+        conversation_input = root / "work" / "conversation-input.docx"
+        conversation_output = root / "work" / "conversation-proofread"
         state, work = root / "state", root / "work"
         state.mkdir(mode=0o700)
         work.mkdir(mode=0o700)
@@ -272,7 +381,17 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
         config.touch(mode=0o600)
         config.write_text(json.dumps({
             "gateway": {"mode": "local", "bind": "loopback", "port": port, "auth": {"mode": "token", "token": token}},
-            "agents": {"defaults": {"workspace": str(work)}},
+            "agents": {
+                "defaults": {"workspace": str(work), "model": "docwen-smoke/docwen-smoke",
+                             "skipBootstrap": True},
+                "list": [{"id": "main", "default": True}, {"id": "reader",
+                          "tools": {"deny": ["docwen_validate_docx", "docwen_convert", "docwen_number_markdown"]}}],
+            },
+            "models": {"providers": {"docwen-smoke": {
+                "baseUrl": provider_url, "apiKey": "synthetic-fixture", "api": "openai-completions",
+                "models": [{"id": "docwen-smoke", "name": "DocWen fixture", "input": ["text"],
+                            "reasoning": False, "contextWindow": 32768, "maxTokens": 2048}],
+            }}},
             "plugins": {"allow": ["docwen"], "entries": {"docwen": {"enabled": True, "config": {
                 "binaryPath": str(core), "language": "en_US", "readTimeoutMs": 30000, "writeTimeoutMs": 120000,
             }}}},
@@ -289,7 +408,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
         version = subprocess.check_output([node, cli, "--version"], env=env, text=True, timeout=15).strip()
         assert package["devDependencies"]["openclaw"] in version, version
         install = subprocess.run(
-            [node, cli, "plugins", "install", "--force", "--accept-capabilities", str(archive)],
+            [node, cli, "plugins", "install", "--accept-capabilities", str(archive)],
             cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180,
         )
         if install.returncode:
@@ -311,7 +430,10 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
             )
             try:
                 await_gateway(gateway, url)
-                outputs = observe_round_trip(url, token, work, core_version, evidence_dir=evidence_dir, require_proofreading=source_integration)
+                outputs = observe_round_trip(url, token, work, core_version, evidence_dir=evidence_dir)
+                outputs["conversation"] = observe_conversations(
+                    node, cli, work, env, conversations, conversation_input, conversation_output,
+                )
                 if core_source_record is not None:
                     outputs.update(observe_source_core_cases(url, token, work, source_core, core_source_record, evidence_dir))
             except BaseException:

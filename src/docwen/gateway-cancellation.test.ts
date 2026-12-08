@@ -193,7 +193,7 @@ describe("Gateway tool adapter cancellation with a controlled real subprocess", 
       }>;
       const tool = definitions.find((definition) => definition.name === "docwen_number_markdown")!;
       const operation = tool.execute(
-        { file: source, operation: "add", inPlace: true },
+        { file: source, operation: "add", outputDir: join(root, "result") },
         { writeTimeoutMs: 30000 },
         { signal: controller.signal },
       );

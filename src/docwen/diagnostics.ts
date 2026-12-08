@@ -15,7 +15,6 @@ register("invalid_request", "check_inputs", [
   "docwen_invalid_pages",
   "docwen_path_not_absolute",
   "docwen_input_not_regular_file",
-  "docwen_number_requires_one_output_mode",
   "docwen_number_remove_rejects_scheme",
 ]);
 register("unsupported", "check_capabilities", [
@@ -29,7 +28,6 @@ register("unsupported", "check_capabilities", [
 ]);
 register("unsupported", "choose_supported_host", ["docwen_machine_host_unsupported"]);
 register("unsupported", "choose_supported_filesystem", ["docwen_output_filesystem_unsupported"]);
-register("unsupported", "choose_new_output_directory", ["docwen_output_permissions_unsupported"]);
 register("output_failed", "check_output_directory", ["docwen_output_preflight_failed"]);
 register("unavailable", "check_dependencies", ["docwen_capability_unavailable"]);
 register("configuration", "check_binary_configuration", [
@@ -62,13 +60,8 @@ register("conflict", "wait_for_active_writer", ["docwen_output_busy"]);
 register("invalid_request", "choose_new_output_directory", [
   "docwen_output_not_directory",
   "docwen_output_too_broad",
-  "docwen_output_contains_input",
 ]);
-register("output_failed", "review_failure", [
-  "docwen_output_failed",
-  "docwen_output_lock_failed",
-  "docwen_commit_rollback_failed",
-]);
+register("output_failed", "review_failure", ["docwen_output_failed", "docwen_output_lock_failed"]);
 
 const SYSTEM_FAILURES: Record<string, { category: string; action: string }> = {
   EACCES: { category: "permission", action: "check_path_permissions" },
@@ -105,7 +98,7 @@ const REMOTE_ACTIONS: Record<string, string> = {
   timeout: "review_timeout",
   resource_exhausted: "review_limits",
 };
-const WARNING_CODES = new Set(["backup_cleanup_failed", "staging_cleanup_failed", "lock_cleanup_failed"]);
+const WARNING_CODES = new Set(["staging_cleanup_failed", "lock_cleanup_failed"]);
 const PROCESS_CLEANUP_REASONS = new Set([
   "windows_wrapper_kill_failed",
   "linux_owner_unconfirmed",

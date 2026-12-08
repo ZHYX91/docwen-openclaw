@@ -87,7 +87,7 @@ describe("shareable diagnostic snapshot", () => {
   it("gives publication facts precedence over error and retry claims, and snapshots cleanup codes", () => {
     const publication = newPublication();
     publication.state = "published";
-    publication.warnings.push({ code: "backup_cleanup_failed", message: "secret", path: "secret" });
+    publication.warnings.push({ code: "lock_cleanup_failed", message: "secret", path: "secret" });
     const summary = diagnosticSummary({
       error: new DocWenMachineError("docwen_machine_timeout", "secret", { timeoutMs: 1200 }),
       publication,
@@ -98,13 +98,13 @@ describe("shareable diagnostic snapshot", () => {
       retry: "do_not_retry",
       output_count: 2,
       recovery_action: "review_cleanup_keep_outputs",
-      warning_codes: ["backup_cleanup_failed"],
+      warning_codes: ["lock_cleanup_failed"],
       timeout_ms: 1200,
     });
     publication.warnings[0]!.code = "staging_cleanup_failed";
-    expect(summary.warning_codes).toEqual(["backup_cleanup_failed"]);
+    expect(summary.warning_codes).toEqual(["lock_cleanup_failed"]);
     publication.state = "unconfirmed";
-    publication.recovery = { destination: "secret", backup: "secret", staging: "secret" };
+    publication.recovery = { destination: "secret", staging: "secret" };
     const uncertain = diagnosticSummary({ publication });
     expect(uncertain).toMatchObject({
       outcome: "unconfirmed",

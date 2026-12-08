@@ -4,9 +4,9 @@
 
 Mit DocWen können Sie in OpenClaw Dokumente prüfen, Dateien konvertieren sowie PDFs und Tabellen bearbeiten. Die Dateien bleiben auf dem Computer, auf dem Ihr OpenClaw Gateway läuft. Das Plugin verarbeitet sie lokal mit dem dort installierten DocWen.
 
-Installieren Sie **DocWen 0.12.0 oder neuer** separat, bevor Sie dieses Plugin verwenden. [Plugin herunterladen](https://github.com/ZHYX91/docwen-openclaw/releases).
+Installieren Sie **DocWen 0.24.2 oder neuer** separat, bevor Sie dieses Plugin verwenden. [Plugin herunterladen](https://github.com/ZHYX91/docwen-openclaw/releases).
 
-**OpenClaw-Voraussetzung:** Gateway und Plugin-API müssen `>=2026.7.1-2 <2027.0.0` erfüllen. Prüfen Sie die Gateway-Version vor der Installation; die beim Bau festgelegte SDK-Version ist keine Pflichtversion für den Gateway-Betrieb.
+**OpenClaw-Voraussetzung.** Verwenden Sie Gateway und Plugin-API in Version `2026.10.5`.
 
 ## Was Sie damit tun können
 
@@ -18,7 +18,7 @@ Werkzeuge, die Dateien erstellen oder ändern, sind **standardmäßig deaktivier
 
 ## Schnellstart
 
-1. **DocWen separat installieren.** Installieren Sie auf dem Computer mit Windows x64 oder Ubuntu 24.04 x64, auf dem Ihr Gateway läuft, eine kompatible [DocWen-Version](https://github.com/ZHYX91/docwen/releases) (0.12.0 oder neuer). Ermitteln Sie den vollständigen absoluten Pfad zu `DocWenCLI.exe` unter Windows oder `DocWenCLI` unter Linux. Die Installation dieses Plugins installiert DocWen **nicht** mit.
+1. **DocWen separat installieren.** Installieren Sie auf dem Computer mit Windows x64 oder Ubuntu 24.04 x64, auf dem Ihr Gateway läuft, eine kompatible [DocWen-Version](https://github.com/ZHYX91/docwen/releases) (0.24.2 oder neuer). Ermitteln Sie den vollständigen absoluten Pfad zu `DocWenCLI.exe` unter Windows oder `DocWenCLI` unter Linux. Die Installation dieses Plugins installiert DocWen **nicht** mit.
 2. **Das OpenClaw-Plugin installieren.** Laden Sie die passende Datei `openclaw-docwen-X.Y.Z.tgz` von der [Release-Seite dieses Plugins](https://github.com/ZHYX91/docwen-openclaw/releases) herunter und installieren Sie sie auf dem Gateway-Computer:
 
    ```sh
@@ -37,7 +37,7 @@ Werkzeuge, die Dateien erstellen oder ändern, sind **standardmäßig deaktivier
 
 4. **Die Verbindung prüfen, ohne Dateien zu ändern.** Bitten Sie OpenClaw, mit `docwen_info` zu prüfen, ob DocWen bereit ist. Prüfen Sie anschließend mit `docwen_inspect` eine Datei, suchen Sie mit `docwen_resources` ein Format oder eine Vorlage oder prüfen Sie mit `docwen_validate_markdown` Markdown. Wenn Sie eine Datei konvertieren möchten, erlauben Sie das entsprechende Werkzeug und wählen Sie den Ausgabeordner.
 
-Konvertierungswerkzeuge benötigen vollständige Eingabepfade und einen Ausgabeordner auf dem Gateway-Computer. Wählen Sie einen neuen Ordner: `overwrite=true` ersetzt den gesamten vorhandenen Ausgabeordner einschließlich seines Inhalts. Die Markdown-Nummerierung kann auch die Originaldatei ändern, wenn ausdrücklich `inPlace=true` angefordert wird. Ist unklar, ob ein Schreibvorgang erfolgreich war, wiederholt das Plugin ihn nicht automatisch. Häufige Aufgaben finden Sie in den [Beispielen](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.de-DE.md), Einstellungen in der [Konfigurationsreferenz (Englisch)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration).
+Konvertierungen benötigen absolute Pfade auf dem Gateway-Rechner. Wählen Sie für jeden Lauf einen neuen Ausgabeordner. Vorhandene Ordner und Eingabedateien bleiben erhalten. Sie in den [Beispielen](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.de-DE.md), Einstellungen in der [Konfigurationsreferenz (Englisch)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration).
 
 Wenn das Plugin unter Linux meldet, dass das Dateisystem des Ausgabeordners nicht unterstützt wird, wählen Sie einen Ordner auf einem nativen Linux-Dateisystem. Dies kann bei Windows-Laufwerken auftreten, die in WSL eingebunden sind.
 
@@ -56,7 +56,7 @@ Pfade müssen auf Dateien auf dem **Gateway-Computer** verweisen, nicht auf eine
 | `docwen_info`                 | DocWen-Installation und verfügbare Funktionen prüfen               | Nur lesen          |
 | `docwen_inspect`              | Dateiformat und verfügbare Aktionen ermitteln                      | Nur lesen          |
 | `docwen_resources`            | Formate, Vorlagen und Nummerierungsschemata durchsuchen            | Nur lesen          |
-| `docwen_validate_markdown`    | Markdown prüfen und Probleme melden                                | Nur lesen          |
+| `docwen_validate_markdown`    | Markdown prüfen und Befunde je Regel zählen                        | Nur lesen          |
 | `docwen_convert`              | Dateien in das gewählte Format konvertieren                        | Gesondert erlauben |
 | `docwen_validate_docx`        | Vorhandene DOCX prüfen und eine Kopie mit Kommentaren speichern    | Gesondert erlauben |
 | `docwen_number_markdown`      | Nummern zu Markdown-Überschriften hinzufügen oder daraus entfernen | Gesondert erlauben |

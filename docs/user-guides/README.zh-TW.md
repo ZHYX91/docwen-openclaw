@@ -4,9 +4,9 @@
 
 在 OpenClaw 中使用 DocWen 檢查文件、轉換檔案，並處理 PDF 和試算表。檔案留在執行 OpenClaw Gateway 的電腦上，由這台電腦安裝的 DocWen 在本機處理。
 
-使用此外掛前，請先另外安裝 **DocWen 0.12.0 或更新版本**。[下載外掛](https://github.com/ZHYX91/docwen-openclaw/releases)。
+使用此外掛前，請先另外安裝 **DocWen 0.24.2 或更新版本**。[下載外掛](https://github.com/ZHYX91/docwen-openclaw/releases)。
 
-**OpenClaw 版本要求：** Gateway／外掛 API 須符合 `>=2026.7.1-2 <2027.0.0`。安裝前請確認 Gateway 版本；建置時固定的 SDK 版本不表示必須執行相同版本的 Gateway。
+**OpenClaw 版本要求。** 請使用 `2026.10.5` 版 Gateway 和外掛 API。
 
 ## 可以做什麼
 
@@ -18,7 +18,7 @@
 
 ## 快速開始
 
-1. **另外安裝 DocWen。** 在執行 Gateway 的 Windows x64 或 Ubuntu 24.04 x64 電腦上，安裝相容的 [DocWen 版本](https://github.com/ZHYX91/docwen/releases)（0.12.0 或更新版本）。找到 Windows 上 `DocWenCLI.exe` 或 Linux 上 `DocWenCLI` 的完整絕對路徑。安裝此外掛**不會同時安裝 DocWen**。
+1. **另外安裝 DocWen。** 在執行 Gateway 的 Windows x64 或 Ubuntu 24.04 x64 電腦上，安裝相容的 [DocWen 版本](https://github.com/ZHYX91/docwen/releases)（0.24.2 或更新版本）。找到 Windows 上 `DocWenCLI.exe` 或 Linux 上 `DocWenCLI` 的完整絕對路徑。安裝此外掛**不會同時安裝 DocWen**。
 2. **安裝 OpenClaw 外掛。** 從[外掛發布頁面](https://github.com/ZHYX91/docwen-openclaw/releases)下載對應版本的 `openclaw-docwen-X.Y.Z.tgz`，然後在執行 Gateway 的電腦上安裝：
 
    ```sh
@@ -37,7 +37,7 @@
 
 4. **先檢查連線，不更動檔案。** 請 OpenClaw 執行 `docwen_info`，確認 DocWen 已就緒。接著可以用 `docwen_inspect` 檢查檔案，用 `docwen_resources` 尋找格式或範本，或用 `docwen_validate_markdown` 檢查 Markdown。需要轉換檔案時，再啟用對應工具並選擇輸出資料夾。
 
-轉換工具需要輸入檔案的完整路徑，以及 Gateway 電腦上的輸出資料夾。請選擇新的資料夾：設定 `overwrite=true` 會取代既有輸出資料夾及其全部內容。只有明確指定 `inPlace=true` 時，Markdown 編號工具才會修改原始檔案。無法確認寫入結果時，外掛不會自動重試。常見操作請見[使用範例](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.zh-TW.md)，設定說明請見[設定參考（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)。
+轉換工具需要 Gateway 電腦上的絕對路徑。每次選擇新的輸出資料夾，保留既有資料夾和輸入檔案。 無法確認寫入結果時，外掛不會自動重試。常見操作請見[使用範例](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/examples/basic.zh-TW.md)，設定說明請見[設定參考（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md#configuration)。
 
 在 Linux 上，如果外掛提示輸出檔案系統不受支援，請改用 Linux 原生檔案系統中的資料夾。WSL 掛載的 Windows 磁碟可能出現這種情況。
 
@@ -56,7 +56,7 @@ OpenClaw 呼叫本機的 DocWen 執行檔。檢查檔案不會更動原始檔案
 | `docwen_info`                 | 檢查 DocWen 安裝情況和可用功能  | 唯讀       |
 | `docwen_inspect`              | 辨識檔案格式和可用操作          | 唯讀       |
 | `docwen_resources`            | 瀏覽格式、範本和編號方案        | 唯讀       |
-| `docwen_validate_markdown`    | 檢查 Markdown 並列出問題        | 唯讀       |
+| `docwen_validate_markdown`    | 檢查 Markdown 並依規則統計問題  | 唯讀       |
 | `docwen_convert`              | 將檔案轉換為指定格式            | 需另外啟用 |
 | `docwen_validate_docx`        | 校對現有 DOCX，儲存附批註的副本 | 需另外啟用 |
 | `docwen_number_markdown`      | 加入或移除 Markdown 標題編號    | 需另外啟用 |
