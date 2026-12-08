@@ -73,8 +73,18 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
       name: "docwen_info",
       label: "Check DocWen",
       description:
-        "Check the installed DocWen capabilities and the output formats accepted by docwen_convert.",
-      parameters: Type.Object({}, { additionalProperties: false }),
+        "Check DocWen health, list installed capabilities, and see the output formats accepted by docwen_convert. Pass capabilityId to see one capability's inputs and options.",
+      parameters: Type.Object(
+        {
+          capabilityId: Type.Optional(
+            Type.String({
+              minLength: 1,
+              description: "Exact capability_id from the DocWen capability index.",
+            }),
+          ),
+        },
+        { additionalProperties: false },
+      ),
       execute: execute("docwen_info"),
     }),
     tool({

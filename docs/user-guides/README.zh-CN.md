@@ -39,9 +39,9 @@
 
 检查文件时，即使文件没有可识别的扩展名，DocWen 也能尝试从内容判断格式。要转换这类文件，请先保存一份副本，并使用与识别格式相符的扩展名，例如 Word 文档用 `.docx`。
 
-转换前让 OpenClaw 用 `docwen_info` 查看插件接受的目标格式，并找出当前 DocWen 中匹配的操作。`docwen_resources` 的格式目录用于查看 DocWen 能识别的格式。
+不带参数运行 `docwen_info`，可以查看 DocWen 的运行状态、插件支持的转换目标，以及各项能力的 ID、操作类型和可用状态。要看某项能力的输入和选项，把准确的 ID 传给 `capabilityId`。`docwen_resources` 的格式目录用于查看 DocWen 能识别的格式。
 
-**Markdown 中的图片：** 将 Markdown 转为 Word 前，先通过 `docwen_info` 确认存在 `convert.markdown_source.to_docx` 能力。Markdown 作为 `source` 文档提交，每张引用图片都要单独作为 `linked_resource` 提交，并让 `logicalPath` 对应原文中的图片路径。物理文件须位于 Gateway 电脑；插件不会自动寻找相邻图片。只有所选能力明确提供对应选项时才添加 `keepImages`、`ocr` 或 `ocrLanguage`，普通嵌入图片不需要擅自添加这些参数。
+**Markdown 中的图片：** 将 Markdown 转为 Word 前，调用 `docwen_info` 并传入 `{"capabilityId":"convert.markdown_source.to_docx"}`，查看该能力是否可用以及支持哪些选项。Markdown 作为 `source` 文档提交，每张引用图片都要单独作为 `linked_resource` 提交，并让 `logicalPath` 对应原文中的图片路径。物理文件须位于 Gateway 电脑；插件不会自动寻找相邻图片。只有所选能力明确提供对应选项时才添加 `keepImages`、`ocr` 或 `ocrLanguage`，普通嵌入图片不需要擅自添加这些参数。
 
 `docwen_validate_markdown` 会按规则统计问题数量。要重新校对并保存 JSON 明细报告，在运行 Gateway 的电脑上打开终端，执行 `DocWenCLI validate input.md --report report.json`。这次校对按本机 DocWen 的设置执行，之前在 OpenClaw 中选择的规则和跳过选项只对那次调用生效。要指定符号纠正，可加上 `--check symbol`。如果终端找不到 `DocWenCLI`，就用 `binaryPath` 中配置的可执行文件完整路径。Windows PowerShell 中，把路径用引号括起来，并在前面加 `&`。
 
@@ -67,7 +67,7 @@ OpenClaw 调用本机的 DocWen 可执行文件。检查文件时会保留原文
 | `docwen_merge_tables`         | 合并电子表格                             | 写入结果 |
 | `docwen_merge_images_to_tiff` | 将图片合并为一个 TIFF 文件               | 写入结果 |
 
-需要给现有 Word 文件添加校对批注时，允许 `docwen_validate_docx` 并选择独立的 `outputDir`。原文件保持不变，`output.preferred_artifact` 指向带批注的副本。Markdown → DOCX 导出可通过 `docwen_convert.proofread` 传入 `enableSymbolPairing`、`enableSymbolCorrection`、`enableTyposRule` 和 `enableSensitiveWord`；未传入的规则使用已安装 DocWen 的默认设置。此时只校对生成的 Word 文档。先运行 `docwen_info`：若未提供 `validate.docx` 或所选转换的 `proofread` 选项，请更新 DocWen 后再使用。这些选项不适用于表格导出。
+需要给现有 Word 文件添加校对批注时，允许 `docwen_validate_docx` 并选择独立的 `outputDir`。原文件保持不变，`output.preferred_artifact` 指向带批注的副本。Markdown → DOCX 导出可通过 `docwen_convert.proofread` 传入 `enableSymbolPairing`、`enableSymbolCorrection`、`enableTyposRule` 和 `enableSensitiveWord`；未传入的规则使用已安装 DocWen 的默认设置。此时只校对生成的 Word 文档。从能力列表确认 `validate.docx` 是否可用，再用 `docwen_info` 的 `capabilityId` 查询所选转换的选项。若未提供 `validate.docx` 或所选转换的 `proofread` 选项，请更新 DocWen 后再使用。这些选项不适用于表格导出。
 
 可用的转换功能取决于你安装的 DocWen。插件会在开始任务前检查 DocWen 提供的功能。输入字段和写入保护措施，见[技术说明（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md)。
 

@@ -181,6 +181,80 @@ function returnBundle(source: typeof peerBundle | typeof imageBundle) {
   return () => readdir(staging);
 }
 
+describe("DocWen capability discovery", () => {
+  const conversion = sourceWord.result.capabilities[0]!;
+  const validation = {
+    ...capability,
+    capability_id: "validate.docx",
+    operation: "validate",
+    options_schema: { type: "object", properties: { enable_symbol_correction: { type: "boolean" } } },
+    availability: "limited",
+  };
+  const initialize = {
+    protocol: { name: "docwen.machine", major: 2, minor: 0 },
+    artifact_bundle_schema: "docwen.artifact_bundle.v3",
+    server: { name: "DocWen", version: "0.24.2" },
+  };
+
+  beforeEach(() => {
+    mocks.query.mockImplementation(async ({ method }) => ({
+      initialize,
+      result:
+        method === "health/check" ? { all_ok: true, checks: [] } : { capabilities: [conversion, validation] },
+    }));
+  });
+
+  it("returns the complete compact index and keeps health and conversion targets", async () => {
+    const result = await executeDocWenTool("docwen_info", {}, {});
+    expect(result).toEqual({
+      machine_protocol: initialize.protocol,
+      artifact_bundle_schema: initialize.artifact_bundle_schema,
+      server: initialize.server,
+      health: { all_ok: true, checks: [] },
+      conversion_targets: expect.arrayContaining(["md", "docx", "xlsx", "csv"]),
+      capabilities: [
+        {
+          capability_id: conversion.capability_id,
+          operation: conversion.operation,
+          availability: conversion.availability,
+        },
+        { capability_id: "validate.docx", operation: "validate", availability: "limited" },
+      ],
+    });
+    expect(mocks.query.mock.calls.map(([options]) => [options.method, options.params])).toEqual([
+      ["health/check", {}],
+      ["capability/list", {}],
+    ]);
+    expect(mocks.task).not.toHaveBeenCalled();
+  });
+
+  it("returns only the exact selected capability with its complete inputs and options", async () => {
+    const result = await executeDocWenTool("docwen_info", { capabilityId: "validate.docx" }, {});
+    expect(result).toMatchObject({
+      capability: validation,
+      health: { all_ok: true },
+      conversion_targets: expect.arrayContaining(["docx"]),
+    });
+    expect(result).not.toHaveProperty("capabilities");
+    expect(mocks.query.mock.calls.map(([options]) => [options.method, options.params])).toEqual([
+      ["health/check", {}],
+      ["capability/list", {}],
+    ]);
+    expect(mocks.task).not.toHaveBeenCalled();
+  });
+
+  it("returns a recoverable error for an unknown case-sensitive ID", async () => {
+    const result = await executeDocWenTool("docwen_info", { capabilityId: "Validate.docx" }, {});
+    expect(result).toMatchObject({
+      status: "failed",
+      error: { code: "docwen_capability_not_found" },
+      diagnostic_summary: { recovery_action: "check_capabilities", publication_state: "not_applicable" },
+    });
+    expect(result).not.toHaveProperty("capability");
+    expect(result).not.toHaveProperty("publication");
+  });
+});
+
 describe("reading the completed Markdown validation report", () => {
   function returnReport(verified: Buffer, stored: Buffer = verified, afterWrite?: () => Promise<void>) {
     const originalTask = mocks.task.getMockImplementation()!;

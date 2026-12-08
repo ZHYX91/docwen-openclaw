@@ -37,7 +37,9 @@ OpenClaw から DocWen を使って、文書のチェック、ファイルの変
 
 Linux で出力先のファイルシステムが未対応と表示された場合は、Linux ネイティブのファイルシステム上にあるフォルダーを選んでください。Windows のドライブを WSL にマウントしている場合などに、この問題が起きることがあります。
 
-**Markdown の画像：** Markdown → Word では、まず `docwen_info` で `convert.markdown_source.to_docx` が使えるか確認してください。Markdown を `source` 文書として、参照する画像をそれぞれ `linked_resource` として渡し、`logicalPath` を本文に書かれた画像パスと一致させます。実ファイルは Gateway のコンピューター上に必要で、隣接フォルダーは自動検索されません。`keepImages`、`ocr`、`ocrLanguage` は、選んだ機能が明示的に対応する場合だけ指定してください。
+引数なしの `docwen_info` は、DocWen の状態、プラグインの変換先形式、各機能の ID・操作・利用可否を表示します。機能の入力やオプションを確認するには、正確な ID を `capabilityId` に指定します。
+
+**Markdown の画像：** Markdown → Word では、まず `docwen_info` に `{"capabilityId":"convert.markdown_source.to_docx"}` を指定し、機能が使えるかと対応オプションを確認してください。Markdown を `source` 文書として、参照する画像をそれぞれ `linked_resource` として渡し、`logicalPath` を本文に書かれた画像パスと一致させます。実ファイルは Gateway のコンピューター上に必要で、隣接フォルダーは自動検索されません。`keepImages`、`ocr`、`ocrLanguage` は、選んだ機能が明示的に対応する場合だけ指定してください。
 
 `docwen_validate_markdown` はルールごとの指摘件数を表示します。Markdown を再チェックして詳しい JSON レポートを保存するには、Gateway が動作するコンピューターのターミナルで `DocWenCLI validate input.md --report report.json` を実行します。このチェックにはローカルの DocWen 設定が使われます。OpenClaw で指定したルールや除外設定は、先ほどの呼び出しにのみ適用されます。記号の修正を指定するには `--check symbol` を追加します。`DocWenCLI` が見つからない場合は、`binaryPath` に設定した実行ファイルのフルパスを使ってください。Windows PowerShell では、引用符で囲んだ実行ファイルのパスの前に `&` を付けます。
 
@@ -63,7 +65,7 @@ OpenClaw はローカルの DocWen 実行ファイルを呼び出します。フ
 | `docwen_merge_tables`         | スプレッドシートを結合                           | 結果を書き込む |
 | `docwen_merge_images_to_tiff` | 複数の画像を 1 つの TIFF に結合                  | 結果を書き込む |
 
-既存の Word ファイルに校正コメントを付けるには、`docwen_validate_docx` を許可し、別の `outputDir` を指定します。元ファイルは保持され、`output.preferred_artifact` がコメント付きコピーを示します。Markdown → DOCX では、省略可能な `docwen_convert.proofread` オブジェクトに `enableSymbolPairing`、`enableSymbolCorrection`、`enableTyposRule`、`enableSensitiveWord` を指定できます。省略したルールにはインストール済み DocWen の既定値を使い、生成された Word 文書だけを校正します。先に `docwen_info` を実行し、`validate.docx` または選択した変換の `proofread` がなければ、使用前に DocWen を更新してください。これらのオプションは表計算への書き出しには使えません。
+既存の Word ファイルに校正コメントを付けるには、`docwen_validate_docx` を許可し、別の `outputDir` を指定します。元ファイルは保持され、`output.preferred_artifact` がコメント付きコピーを示します。Markdown → DOCX では、省略可能な `docwen_convert.proofread` オブジェクトに `enableSymbolPairing`、`enableSymbolCorrection`、`enableTyposRule`、`enableSensitiveWord` を指定できます。省略したルールにはインストール済み DocWen の既定値を使い、生成された Word 文書だけを校正します。機能一覧で `validate.docx` を確認し、変換のオプションは `docwen_info` の `capabilityId` で調べます。`validate.docx` または選択した変換の `proofread` がなければ、使用前に DocWen を更新してください。これらのオプションは表計算への書き出しには使えません。
 
 利用できる変換は、インストールされている DocWen によって異なります。プラグインは、DocWen が提供する機能を確認してから処理を開始します。入力項目と書き込み時の安全対策については、[技術仕様（英語）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md)を参照してください。
 

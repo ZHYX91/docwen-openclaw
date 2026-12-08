@@ -37,7 +37,9 @@
 
 على Linux، إذا أفادت الإضافة بأن نظام ملفات مجلد النتائج غير مدعوم، فاختر مجلدًا على نظام ملفات Linux الأصلي. قد يحدث هذا مع أقراص Windows المركّبة داخل WSL.
 
-**صور Markdown:** قبل التحويل إلى Word، افحص توفر `convert.markdown_source.to_docx` عبر `docwen_info`. قدّم ملف Markdown كمستند `source`، وكل صورة مرتبطة به على حدة بدور `linked_resource`، مع `logicalPath` يطابق المسار المكتوب في Markdown. يجب أن تكون الملفات الفعلية على جهاز Gateway؛ لن تبحث الإضافة تلقائيًا في المجلدات المجاورة. لا تستخدم `keepImages` أو `ocr` أو `ocrLanguage` إلا إذا أعلنت القدرة المختارة دعم هذه الخيارات.
+يعرض `docwen_info` من دون معاملات حالة DocWen وصيغ الإخراج التي تدعمها الإضافة وملخّصًا للإمكانات يتضمن المعرّف ونوع العملية وحالة التوفّر. لمعرفة المدخلات والخيارات لإمكانية معيّنة، مرّر معرّفها الدقيق في `capabilityId`.
+
+**صور Markdown:** قبل التحويل إلى Word، استدعِ `docwen_info` مع `{"capabilityId":"convert.markdown_source.to_docx"}` للتحقّق من توفّر الإمكانية وخياراتها. قدّم ملف Markdown كمستند `source`، وكل صورة مرتبطة به على حدة بدور `linked_resource`، مع `logicalPath` يطابق المسار المكتوب في Markdown. يجب أن تكون الملفات الفعلية على جهاز Gateway؛ لن تبحث الإضافة تلقائيًا في المجلدات المجاورة. لا تستخدم `keepImages` أو `ocr` أو `ocrLanguage` إلا إذا أعلنت القدرة المختارة دعم هذه الخيارات.
 
 يعرض `docwen_validate_markdown` عدد الملاحظات حسب القاعدة. لإعادة فحص Markdown وحفظ تقرير JSON مفصّل، شغّل `DocWenCLI validate input.md --report report.json` في الطرفية على الكمبيوتر الذي يشغّل Gateway. يستخدم هذا الفحص إعدادات DocWen المحلية. تنطبق القواعد وخيارات التخطي التي اخترتها في OpenClaw على الاستدعاء السابق فقط. لاختيار تصحيح الرموز، أضف `--check symbol`. إذا لم تجد الطرفية `DocWenCLI`، فاستخدم المسار الكامل للملف التنفيذي المحدّد في `binaryPath`. في Windows PowerShell، ضع `&` قبل مسار الملف التنفيذي المحاط بعلامتي اقتباس.
 
@@ -63,7 +65,7 @@
 | `docwen_merge_tables`         | دمج جداول البيانات                                | تحفظ النتائج       |
 | `docwen_merge_images_to_tiff` | دمج الصور في ملف TIFF                             | تحفظ النتائج       |
 
-لإضافة تعليقات التدقيق إلى ملف Word موجود، اسمح بالأداة `docwen_validate_docx` واختر مجلد `outputDir` منفصلًا. يبقى الأصل دون تغيير، ويشير `output.preferred_artifact` إلى النسخة ذات التعليقات. عند تحويل Markdown إلى DOCX، يقبل الكائن الاختياري `docwen_convert.proofread` القيم `enableSymbolPairing` و`enableSymbolCorrection` و`enableTyposRule` و`enableSensitiveWord`. تستخدم القواعد المحذوفة الإعدادات الافتراضية لنسخة DocWen المثبتة، ويُفحص مستند Word الناتج فقط. شغّل `docwen_info` أولًا: إذا لم تتوفر `validate.docx` أو خيار `proofread` للتحويل المختار، فحدّث DocWen قبل استخدامه. لا تنطبق هذه الخيارات على تصدير جداول البيانات.
+لإضافة تعليقات التدقيق إلى ملف Word موجود، اسمح بالأداة `docwen_validate_docx` واختر مجلد `outputDir` منفصلًا. يبقى الأصل دون تغيير، ويشير `output.preferred_artifact` إلى النسخة ذات التعليقات. عند تحويل Markdown إلى DOCX، يقبل الكائن الاختياري `docwen_convert.proofread` القيم `enableSymbolPairing` و`enableSymbolCorrection` و`enableTyposRule` و`enableSensitiveWord`. تستخدم القواعد المحذوفة الإعدادات الافتراضية لنسخة DocWen المثبتة، ويُفحص مستند Word الناتج فقط. تحقّق من `validate.docx` في قائمة الإمكانات، واستخدم `capabilityId` مع `docwen_info` للاطّلاع على خيارات التحويل المحدّد. إذا لم تتوفر `validate.docx` أو خيار `proofread` للتحويل المختار، فحدّث DocWen قبل استخدامه. لا تنطبق هذه الخيارات على تصدير جداول البيانات.
 
 تعتمد التحويلات المتاحة على برنامج DocWen المثبّت لديك. تتحقق الإضافة من الميزات التي يتيحها قبل بدء المهمة. لمعرفة حقول الإدخال وضوابط الكتابة، راجع [التفاصيل التقنية (بالإنجليزية)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md).
 

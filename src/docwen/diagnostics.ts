@@ -21,6 +21,7 @@ register("invalid_request", "enable_proofreading_rules", ["docwen_proofread_no_r
 register("unsupported", "check_capabilities", [
   "docwen_capability_ambiguous",
   "docwen_capability_input_unsupported",
+  "docwen_capability_not_found",
   "docwen_capability_unsupported",
   "docwen_option_unsupported",
   "docwen_target_unsupported",

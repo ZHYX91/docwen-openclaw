@@ -65,6 +65,18 @@ describe("public OpenClaw entry point", () => {
     expect(Check(convert.parameters, { ...conversion, proofread: { skipCodeBlocks: true } })).toBe(false);
   });
 
+  it("registers capability lookup as an optional argument on the read-only information tool", async () => {
+    const info = registerTools().find(({ tool }) => tool.name === "docwen_info")!;
+    const args = { capabilityId: "validate.docx" };
+    expect(info.optional).toBe(false);
+    expect(Check(info.tool.parameters, {})).toBe(true);
+    expect(Check(info.tool.parameters, args)).toBe(true);
+    expect(Check(info.tool.parameters, { capabilityId: "" })).toBe(false);
+    expect(Check(info.tool.parameters, { capabilityId: 1 })).toBe(false);
+    await info.tool.execute("info", args);
+    expect(executeDocWenTool).toHaveBeenCalledWith("docwen_info", args, {}, undefined);
+  });
+
   it("forwards a registered inspection call, Gateway configuration and caller cancellation", async () => {
     const config = { language: "zh_CN" };
     const inspect = registerTools(config).find(({ tool }) => tool.name === "docwen_inspect")!.tool;

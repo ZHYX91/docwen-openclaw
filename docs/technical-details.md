@@ -45,6 +45,14 @@ The plugin starts a local DocWen process for each request. Read-only checks do n
 - Read operations do not retain converter artifacts. OpenClaw's effective tool policy controls access to persistent writes.
 - Every persistent write commits a complete, integrity-checked Artifact Bundle to an explicit directory.
 
+## Capability discovery
+
+Call `docwen_info` with `{}` for connection and capability discovery. The response includes `machine_protocol`, `artifact_bundle_schema`, `server`, `health`, and the plugin’s `conversion_targets`. Each entry in `capabilities` has just `capability_id`, `operation`, and `availability` so the catalog stays compact enough for a tool reply.
+
+To check a capability’s input slots, output shape, or supported options, call `docwen_info` with its exact, case-sensitive `capabilityId`, for example `{"capabilityId":"convert.markdown_source.to_docx"}`. The `capability` object contains the selected capability in full. This response includes the same connection metadata and conversion targets. The `capabilities` array belongs to the overview response.
+
+An unknown `capabilityId` returns `docwen_capability_not_found` with the recovery action `check_capabilities`. Read the overview to get the exact ID advertised by the installed DocWen.
+
 ## Tool write behavior
 
 The write tools require a new absolute `outputDir`. On Windows, use a drive-qualified path such as `C:\Reports\result` or a complete UNC path such as `\\server\share\result` for inputs, outputs, and `binaryPath`. The plugin checks the destination before starting Core and commits the verified bundle with an atomic no-replace operation. Concurrent writers cannot replace the result, and each copied artifact is revalidated before publication. The plugin remembers the nearest existing parent at preflight and checks directory identities again before creating missing parents and before publication. If the parent was replaced or a link appeared in the missing path, it stops with `docwen_output_changed`. These path checks and the atomic no-replace operation are separate system calls.

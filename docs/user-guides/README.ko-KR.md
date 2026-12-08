@@ -37,7 +37,9 @@ OpenClaw에서 DocWen으로 문서를 검사하고 파일을 변환하며 PDF와
 
 Linux에서 출력 파일시스템을 지원하지 않는다는 메시지가 나오면 Linux 자체 파일시스템에 있는 폴더를 선택하세요. Windows 드라이브를 WSL에 마운트한 경우 이런 문제가 발생할 수 있습니다.
 
-**Markdown 이미지:** Markdown을 Word로 변환하기 전에 `docwen_info`로 `convert.markdown_source.to_docx` 지원 여부를 확인하세요. Markdown은 `source` 문서로, 각 참조 이미지는 별도의 `linked_resource`로 제공하고 `logicalPath`는 Markdown에 적힌 이미지 경로와 맞춰야 합니다. 실제 파일은 Gateway 컴퓨터에 있어야 하며 플러그인은 옆 폴더를 자동 검색하지 않습니다. `keepImages`, `ocr`, `ocrLanguage`는 선택한 기능에서 해당 옵션을 명시적으로 제공할 때만 지정하세요.
+인수 없이 `docwen_info`를 실행하면 DocWen 상태, 플러그인이 제공하는 변환 대상 형식, 기능별 ID·작업·사용 가능 여부가 표시됩니다. 기능의 입력과 옵션을 확인하려면 정확한 ID를 `capabilityId`로 지정하세요.
+
+**Markdown 이미지:** Markdown을 Word로 변환하기 전에 `docwen_info`에 `{"capabilityId":"convert.markdown_source.to_docx"}`를 전달해 기능을 사용할 수 있는지와 지원 옵션을 확인하세요. Markdown은 `source` 문서로, 각 참조 이미지는 별도의 `linked_resource`로 제공하고 `logicalPath`는 Markdown에 적힌 이미지 경로와 맞춰야 합니다. 실제 파일은 Gateway 컴퓨터에 있어야 하며 플러그인은 옆 폴더를 자동 검색하지 않습니다. `keepImages`, `ocr`, `ocrLanguage`는 선택한 기능에서 해당 옵션을 명시적으로 제공할 때만 지정하세요.
 
 `docwen_validate_markdown`은 규칙별 문제 수를 보여 줍니다. Markdown을 다시 검사하고 자세한 JSON 보고서를 저장하려면 Gateway 컴퓨터의 터미널에서 `DocWenCLI validate input.md --report report.json`을 실행하세요. 이번 검사는 로컬 DocWen 설정을 사용합니다. OpenClaw에서 선택한 규칙과 건너뛰기 옵션은 이전 호출에만 적용됩니다. 기호 교정을 지정하려면 `--check symbol`을 추가하세요. 터미널에서 `DocWenCLI`를 찾을 수 없다면 `binaryPath`에 설정한 실행 파일의 전체 경로를 사용하세요. Windows PowerShell에서는 실행 파일 경로를 따옴표로 묶고 그 앞에 `&`를 붙이세요.
 
@@ -63,7 +65,7 @@ OpenClaw는 로컬 DocWen 실행 파일을 호출합니다. 파일을 검사할 
 | `docwen_merge_tables`         | 스프레드시트 합치기                               | 결과 저장 |
 | `docwen_merge_images_to_tiff` | 여러 이미지를 하나의 TIFF로 합치기                | 결과 저장 |
 
-기존 Word 파일에 교정 주석을 추가하려면 `docwen_validate_docx`를 허용하고 별도의 `outputDir`를 선택하세요. 원본은 보존되며 `output.preferred_artifact`가 주석이 있는 사본을 가리킵니다. Markdown → DOCX에서는 선택 사항인 `docwen_convert.proofread` 객체에 `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule`, `enableSensitiveWord`를 지정할 수 있습니다. 생략한 규칙은 설치된 DocWen의 기본값을 사용하며 생성된 Word 문서만 교정합니다. 먼저 `docwen_info`를 실행하세요. `validate.docx` 또는 선택한 변환의 `proofread` 옵션이 없으면 사용 전에 DocWen을 업데이트하세요. 이 옵션은 스프레드시트 내보내기에 적용되지 않습니다.
+기존 Word 파일에 교정 주석을 추가하려면 `docwen_validate_docx`를 허용하고 별도의 `outputDir`를 선택하세요. 원본은 보존되며 `output.preferred_artifact`가 주석이 있는 사본을 가리킵니다. Markdown → DOCX에서는 선택 사항인 `docwen_convert.proofread` 객체에 `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule`, `enableSensitiveWord`를 지정할 수 있습니다. 생략한 규칙은 설치된 DocWen의 기본값을 사용하며 생성된 Word 문서만 교정합니다. 기능 목록에서 `validate.docx`를 확인하고 `docwen_info`의 `capabilityId`로 선택한 변환의 옵션을 조회하세요. `validate.docx` 또는 선택한 변환의 `proofread` 옵션이 없으면 사용 전에 DocWen을 업데이트하세요. 이 옵션은 스프레드시트 내보내기에 적용되지 않습니다.
 
 사용 가능한 변환은 설치된 DocWen에 따라 달라집니다. 플러그인은 작업을 시작하기 전에 DocWen이 제공하는 기능을 확인합니다. 입력 항목과 쓰기 작업의 보호 장치는 [기술 세부 사항(영어)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md)을 확인하세요.
 

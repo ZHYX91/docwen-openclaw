@@ -187,7 +187,7 @@ async function executeTool(
   signal?.throwIfAborted();
   switch (toolName) {
     case "docwen_info":
-      return info(binaryPath, config, signal);
+      return info(binaryPath, optionalString(params, "capabilityId"), config, signal);
     case "docwen_inspect":
       return inspect(binaryPath, requiredString(params, "file"), config, signal);
     case "docwen_resources":
@@ -271,6 +271,7 @@ async function executeTool(
 
 async function info(
   binaryPath: string,
+  capabilityId: string | undefined,
   config: DocWenPluginConfig,
   signal?: AbortSignal,
 ): Promise<JsonObject> {
@@ -287,13 +288,38 @@ async function info(
     signal,
     locale: config.language,
   });
-  return {
+  const entries = objectArray(capabilities?.capabilities, "capability/list.capabilities");
+  const common = {
     machine_protocol: initialize.protocol,
     artifact_bundle_schema: initialize.artifact_bundle_schema,
     server: initialize.server,
     health: health!,
-    capabilities: capabilities!.capabilities,
     conversion_targets: Object.keys(CONVERSION_TARGETS),
+  };
+  if (capabilityId !== undefined) {
+    const capability = entries.find((entry) => entry.capability_id === capabilityId);
+    if (!capability) {
+      throw new DocWenMachineError(
+        "docwen_capability_not_found",
+        "DocWen did not advertise that capability.",
+      );
+    }
+    return { ...common, capability };
+  }
+  return {
+    ...common,
+    capabilities: entries.map(({ capability_id, operation, availability }) => {
+      if (
+        typeof capability_id !== "string" ||
+        capability_id.length === 0 ||
+        typeof operation !== "string" ||
+        operation.length === 0 ||
+        (availability !== "available" && availability !== "limited" && availability !== "unavailable")
+      ) {
+        throw new DocWenMachineError("docwen_machine_protocol_error", "Invalid capability index entry.");
+      }
+      return { capability_id, operation, availability };
+    }),
   };
 }
 

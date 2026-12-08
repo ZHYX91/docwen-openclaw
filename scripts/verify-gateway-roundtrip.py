@@ -96,6 +96,13 @@ def write_two_page_pdf(path):
     path.write_bytes(pdf)
 
 
+def capability_index(result):
+    assert "capability" not in result
+    rows = result["capabilities"]
+    assert all(set(row) == {"capability_id", "operation", "availability"} for row in rows)
+    return {row["capability_id"]: row for row in rows}
+
+
 def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
     info = invoke(url, token, "docwen_info", {})
     assert info["server"]["version"] == core_version
@@ -125,9 +132,16 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
     assert source.read_bytes() == original
     outputs = {}
     files = [("docx", docx), ("markdown", markdown)]
-    capabilities = {item["capability_id"]: item for item in info["capabilities"]}
+    capabilities = capability_index(info)
     assert capabilities.get("validate.docx", {}).get("availability") == "available"
-    assert "proofread" in capabilities["convert.markdown_source.to_docx"]["options_schema"]["properties"]
+    source_word = invoke(url, token, "docwen_info", {"capabilityId": "convert.markdown_source.to_docx"})
+    assert "capabilities" not in source_word
+    assert source_word["capability"]["capability_id"] == "convert.markdown_source.to_docx"
+    source_word = source_word["capability"]
+    assert "proofread" in source_word["options_schema"]["properties"]
+    missing = invoke(url, token, "docwen_info", {"capabilityId": "validate.missing"}, expect_failure=True)
+    assert missing["error"] == {"code": "docwen_capability_not_found"}
+    assert missing["diagnostic_summary"]["recovery_action"] == "check_capabilities"
     rules = {
         "enableSymbolPairing": False, "enableSymbolCorrection": True,
         "enableTyposRule": False, "enableSensitiveWord": False,
@@ -212,8 +226,7 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
         assert rejected["publication"]["state"] == "not_published" and not destination.exists()
         assert "output" not in rejected and docx.read_bytes() == original_docx
         outputs["wordCheckRejected"] = rejected["error"]["code"]
-    source_word = capabilities.get("convert.markdown_source.to_docx", {})
-    if "proofread" in source_word.get("options_schema", {}).get("properties", {}):
+    if "proofread" in source_word["options_schema"]["properties"]:
         destination = work / "checked-export"
         result = invoke(url, token, "docwen_convert", {
             "inputs": [{"file": str(source), "kind": "document", "role": "source", "logicalPath": source.name}],
@@ -284,7 +297,7 @@ def observe_source_core_cases(url, token, work, source_core, record, evidence_di
     """Exercise the actual registered tool with source-only OPC compatibility inputs."""
     outputs = {}
     info = invoke(url, token, "docwen_info", {})
-    capabilities = {item["capability_id"]: item for item in info["capabilities"]}
+    capabilities = capability_index(info)
     assert capabilities.get("convert.docx.to_markdown", {}).get("availability") == "available"
     outputs["sourceCaseCatalog"] = {
         "docxConversion": capabilities["convert.docx.to_markdown"]["availability"],
@@ -364,6 +377,22 @@ def observe_source_core_cases(url, token, work, source_core, record, evidence_di
     return outputs
 
 
+def tool_call(call_id, name, arguments):
+    return [{
+        "index": 0,
+        "id": call_id,
+        "type": "function",
+        "function": {"name": name, "arguments": json.dumps(arguments)},
+    }]
+
+
+def conversation_tool_result(message):
+    content = message["content"]
+    if isinstance(content, list):
+        content = "".join(part["text"] for part in content if part["type"] == "text")
+    return json.loads(content)
+
+
 @contextmanager
 def conversation_provider(source, output, read_tools, write_tools):
     """A deterministic loopback provider exercises real agent tool policy and dispatch."""
@@ -385,8 +414,30 @@ def conversation_provider(source, output, read_tools, write_tools):
                 observed.add("fullProfile")
                 delta = {"content": "The full profile exposes the document write tools."}
             elif actor == "Read-only check" and read_tools <= tools and not tools & write_tools:
-                observed.add("readOnly")
-                delta = {"content": "Document writes are unavailable."}
+                replies = [m for m in messages if m["role"] == "tool"]
+                if not replies:
+                    pending = tool_call("call_docwen_index", "docwen_info", {})
+                    delta = {"tool_calls": pending}
+                elif len(replies) == 1:
+                    index = conversation_tool_result(replies[0])
+                    assert "md" in index["conversion_targets"] and isinstance(index["health"]["all_ok"], bool)
+                    capabilities = capability_index(index)
+                    assert capabilities["validate.docx"]["availability"] == "available"
+                    assert capabilities["convert.xlsx.to_csv"]["operation"] == "convert"
+                    assert capabilities["render.pdf.to_png"]["operation"] == "render"
+                    observed.add("readOnlyIndex")
+                    pending = tool_call("call_docwen_detail", "docwen_info", {"capabilityId": "validate.docx"})
+                    delta = {"tool_calls": pending}
+                else:
+                    assert len(replies) == 2
+                    detail = conversation_tool_result(replies[1])
+                    assert "capabilities" not in detail
+                    capability = detail["capability"]
+                    assert capability["capability_id"] == "validate.docx" and capability["availability"] == "available"
+                    assert capability["input_shape"]["slots"][0]["role"] == "source"
+                    assert capability["options_schema"]["properties"]["enable_symbol_correction"]["type"] == "boolean"
+                    observed.add("readOnlyCapabilityDetail")
+                    delta = {"content": "Document writes are unavailable. DocWen advertises Word proofreading."}
             elif actor == "Authorized check" and read_tools <= tools and tools & write_tools == {"docwen_validate_docx"}:
                 replies = [m for m in messages if m["role"] == "tool"]
                 if replies:
@@ -397,16 +448,9 @@ def conversation_provider(source, output, read_tools, write_tools):
                     observed.add("annotatedCopy")
                     delta = {"content": str(copies[0])}
                 else:
-                    pending = [{
-                        "index": 0,
-                        "id": "call_docwen_proofread",
-                        "type": "function",
-                        "function": {
-                            "name": "docwen_validate_docx",
-                            "arguments": json.dumps({"file": str(source), "outputDir": str(output),
-                                                     "enableSymbolCorrection": True}),
-                        },
-                    }]
+                    pending = tool_call("call_docwen_proofread", "docwen_validate_docx", {
+                        "file": str(source), "outputDir": str(output), "enableSymbolCorrection": True,
+                    })
                     delta = {"tool_calls": pending}
             else:
                 error = json.dumps({"error": {"message": f"Unexpected agent policy: {actor}, {sorted(tools)}"}}).encode()
@@ -443,7 +487,7 @@ def observe_conversations(node, cli, work, env, observed, source, output):
     original = source.read_bytes()
     for agent, prompt in (
         ("main", "Full profile check. Which tools are available?"),
-        ("reader", "Read-only check. Please proofread the Word document."),
+        ("reader", "Read-only check. Please check whether DocWen supports proofreading the Word document."),
         ("writer", "Authorized check. Please proofread the Word document and return the annotated file."),
     ):
         reply = subprocess.run(
@@ -463,11 +507,12 @@ def observe_conversations(node, cli, work, env, observed, source, output):
             copies = list(output.glob("*.docx"))
             assert len(copies) == 1 and str(copies[0]) in reply.stdout
             assert_proofread_copy(copies[0])
-    assert observed == {"fullProfile", "readOnly", "annotatedCopy"}, observed
+    assert observed == {"fullProfile", "readOnlyIndex", "readOnlyCapabilityDetail", "annotatedCopy"}, observed
     assert source.read_bytes() == original
     return {"provider": "deterministic loopback", "profile": "full", "fullProfileExposesWrites": True,
-            "readOnlyProfile": "minimal", "readOnly": True, "authorizedWriteTool": "docwen_validate_docx", "annotatedCopy": True,
-            "sourceUnchanged": True}
+            "readOnlyProfile": "minimal", "readOnly": True, "readOnlyIndex": True,
+            "readOnlyCapabilityDetail": "validate.docx", "authorizedWriteTool": "docwen_validate_docx",
+            "annotatedCopy": True, "sourceUnchanged": True}
 
 
 def verify(candidate, core, core_version, *, source_integration=False, evidence_dir=None, source_core=None):

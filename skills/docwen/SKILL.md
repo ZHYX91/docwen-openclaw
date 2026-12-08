@@ -10,18 +10,18 @@ Use the registered `docwen_*` tools. Never construct a shell command for DocWen.
 
 ## Read first
 
-1. Call `docwen_info` and wait for it to finish before other DocWen calls. Verify Machine Protocol v2, Artifact Bundle v3, capability availability, and health.
+1. Call `docwen_info` with `{}` and wait for it to finish before other DocWen calls. Verify Machine Protocol v2, Artifact Bundle v3, capability availability, and health.
 2. Use `docwen_inspect` before choosing an operation for an unfamiliar input.
 3. Use `docwen_resources` when a format, template, optimization, or numbering scheme must be selected.
 4. When a template is required, call `docwen_resources` with `kind="templates"` and pass the returned canonical resource `id` to `docwen_convert.template`. Never pass a file path or display name.
 5. `docwen_validate_markdown` is read-only. It returns the effective `checks_enabled` settings and counts by rule. With `markdown_proofread_skipped`, explain that no rule ran and how to enable rules for a future check.
 6. For an existing DOCX, use the optional `docwen_validate_docx` tool only when `validate.docx` is advertised. Choose a separate `outputDir`. The result is a copy with comments. If the recovery action is `enable_proofreading_rules`, explain that no copy was saved and that Word proofreading requires at least one enabled rule. For Markdown-to-DOCX export, use `docwen_convert.proofread` only when the selected capability advertises it. Its `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule`, and `enableSensitiveWord` booleans control proofreading of the generated Word document. Omit a rule to use the installed defaults. Run a separate Markdown check when requested.
 
-The format catalog lists formats recognized by Core. To choose a conversion, match both the installed capability in `docwen_info.capabilities` and an output in `docwen_info.conversion_targets`. Use the capability's `input_shape` for each input kind and role. For example, the built-in PDF and Excel merge operations use `kind="resource"` for their source files.
+The format catalog lists formats recognized by Core. To choose a conversion, use the capability summaries in `docwen_info.capabilities` and check the requested output against `docwen_info.conversion_targets`. Call `docwen_info` again with the exact, case-sensitive `capabilityId` to read the full `capability` object. Check its output media types and supported options, and use its `input_shape` for each input kind and role. For example, the built-in PDF and Excel merge operations use `kind="resource"` for their source files. If an ID is unrecognized, check the advertised IDs before making another request.
 
 Run DocWen tools sequentially, including read-only checks; do not batch them in `Promise.all`. Windows Store installations can reject overlapping process starts under separate ownership jobs. Keep the existing process cleanup protection and complete each check before starting the next DocWen tool.
 
-In Code Mode, keep the full `docwen_info` result available for capability checks, but emit only `machine_protocol`, `artifact_bundle_schema`, `health`, and the selected capability's identity, availability, input shape, and option schema. `capabilities` is an array; find the needed entry by `capability_id`. Dumping the entire catalog can truncate other results from the same call. Prefer forward slashes in Windows host paths inside code so backslashes are not consumed as string escapes; the paths must still identify the caller's exact files.
+In Code Mode, choose an ID from the overview’s `capabilities` array and fetch the matching `capability` by passing `capabilityId` to `docwen_info`. Emit the connection metadata and the selected capability fields needed for the task. Use forward slashes in Windows host paths inside code so backslashes are not consumed as string escapes. The paths must identify the caller’s exact files.
 
 ## Write safety
 
