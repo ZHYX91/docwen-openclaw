@@ -37,7 +37,7 @@ Conversion tools take absolute paths on the Gateway computer. Choose a new outpu
 
 File inspection can identify content even when a file has no recognizable extension. For conversion, use a copy with an extension that matches the detected format, such as `.docx` for a Word document.
 
-`docwen_info` without arguments shows DocWen’s health, the plugin’s conversion targets, and capability summaries with IDs, operations, and availability. To inspect a capability’s inputs and options, pass its exact ID as `capabilityId`. The format catalog in `docwen_resources` lists formats recognized by DocWen.
+`docwen_info` without arguments shows DocWen’s health, the plugin’s conversion targets, and summaries of DocWen Core’s Machine capabilities with IDs, operations, and availability. To inspect a capability’s inputs and options, pass its exact ID as `capabilityId`. To run an operation, choose a registered tool the current OpenClaw agent is allowed to use and follow that tool’s input fields. The format catalog in `docwen_resources` lists formats recognized by DocWen.
 
 On Linux, if the plugin reports that the output filesystem is unsupported, choose a folder on the native Linux filesystem. This can happen with Windows drives mounted in WSL.
 

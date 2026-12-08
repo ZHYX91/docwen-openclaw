@@ -37,7 +37,7 @@ Konvertierungen benötigen absolute Pfade auf dem Gateway-Rechner. Wählen Sie f
 
 Wenn das Plugin unter Linux meldet, dass das Dateisystem des Ausgabeordners nicht unterstützt wird, wählen Sie einen Ordner auf einem nativen Linux-Dateisystem. Dies kann bei Windows-Laufwerken auftreten, die in WSL eingebunden sind.
 
-`docwen_info` zeigt ohne Argumente den Status von DocWen, die Konvertierungsziele des Plugins und eine Übersicht der Funktionen mit ID, Vorgang und Verfügbarkeit. Die Eingaben und Optionen einer Funktion erhalten Sie, wenn Sie ihre exakte ID als `capabilityId` übergeben.
+`docwen_info` zeigt ohne Argumente den Status von DocWen, die Konvertierungsziele des Plugins und eine Übersicht der von DocWen Core gemeldeten Funktionen mit ID, Vorgang und Verfügbarkeit. Die Eingaben und Optionen einer Funktion erhalten Sie, wenn Sie ihre exakte ID als `capabilityId` übergeben. Wählen Sie für einen Vorgang eines der registrierten Werkzeuge, die der aktuelle OpenClaw-Agent verwenden darf, und halten Sie sich an dessen Eingabefelder.
 
 **Bilder in Markdown:** Rufen Sie vor Markdown → Word `docwen_info` mit `{"capabilityId":"convert.markdown_source.to_docx"}` auf, um die Verfügbarkeit und die Optionen der Funktion zu prüfen. Geben Sie Markdown als `source`-Dokument und jedes eingebundene Bild einzeln als `linked_resource` an. Der `logicalPath` muss dem Bildpfad im Markdown entsprechen; die Dateien müssen auf dem Gateway-Rechner liegen. Das Plugin sucht nicht in benachbarten Ordnern. Verwenden Sie `keepImages`, `ocr` und `ocrLanguage` nur, wenn die gewählte Funktion diese Optionen tatsächlich anbietet.
 

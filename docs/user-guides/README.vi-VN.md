@@ -37,7 +37,7 @@ Tác vụ chuyển đổi dùng đường dẫn tuyệt đối trên máy Gatewa
 
 Trên Linux, nếu plugin báo không hỗ trợ hệ thống tệp ở nơi lưu kết quả, hãy chọn một thư mục trên hệ thống tệp của Linux. Lỗi này có thể xảy ra với các ổ đĩa Windows được gắn vào WSL.
 
-`docwen_info` không kèm tham số hiển thị trạng thái DocWen, các định dạng đích của plugin và danh sách tóm tắt gồm ID, thao tác và trạng thái khả dụng của từng khả năng. Để xem đầu vào và tùy chọn của một khả năng, truyền ID chính xác vào `capabilityId`.
+`docwen_info` không kèm tham số hiển thị trạng thái DocWen, các định dạng đích của plugin và danh sách tóm tắt các khả năng do DocWen Core công bố, gồm ID, thao tác và trạng thái khả dụng của từng khả năng. Để xem đầu vào và tùy chọn của một khả năng, truyền ID chính xác vào `capabilityId`. Để thực hiện thao tác, hãy chọn công cụ đã đăng ký mà tác nhân OpenClaw hiện tại được phép dùng và làm theo các tham số đầu vào của công cụ đó.
 
 **Ảnh trong Markdown:** Trước khi chuyển Markdown sang Word, hãy gọi `docwen_info` với `{"capabilityId":"convert.markdown_source.to_docx"}` để kiểm tra khả năng đó có sẵn hay không và xem các tùy chọn. Cung cấp Markdown dưới dạng tài liệu `source`, còn mỗi ảnh được tham chiếu là một `linked_resource` riêng; `logicalPath` phải khớp đường dẫn viết trong Markdown. Tệp thật phải nằm trên máy Gateway; plugin không tự tìm ảnh trong thư mục lân cận. Chỉ thêm `keepImages`, `ocr` hoặc `ocrLanguage` nếu khả năng đã chọn thật sự hỗ trợ các tùy chọn đó.
 

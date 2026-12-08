@@ -47,11 +47,16 @@ The plugin starts a local DocWen process for each request. Read-only checks do n
 
 ## Capability discovery
 
-Call `docwen_info` with `{}` for connection and capability discovery. The response includes `machine_protocol`, `artifact_bundle_schema`, `server`, `health`, and the plugin’s `conversion_targets`. Each entry in `capabilities` has just `capability_id`, `operation`, and `availability` so the catalog stays compact enough for a tool reply.
+Call `docwen_info` with `{}` for connection and capability discovery. The response includes `machine_protocol`, `artifact_bundle_schema`, `server`, `health`, and the plugin’s `conversion_targets`. Each entry in `capabilities` has just `capability_id`, `operation`, and `availability` from Core’s Machine Protocol catalog so the reply stays compact.
 
 To check a capability’s input slots, output shape, or supported options, call `docwen_info` with its exact, case-sensitive `capabilityId`, for example `{"capabilityId":"convert.markdown_source.to_docx"}`. The `capability` object contains the selected capability in full. This response includes the same connection metadata and conversion targets. The `capabilities` array belongs to the overview response.
 
 An unknown `capabilityId` returns `docwen_capability_not_found` with the recovery action `check_capabilities`. Read the overview to get the exact ID advertised by the installed DocWen.
+
+Choose from the registered tools allowed for the current OpenClaw agent. Use the selected tool’s input schema for the call. Core’s capability details describe its Machine Protocol inputs and options and help determine whether an operation exposed by the plugin is supported by the installation.
+
+- Core advertises `split.pdf.every_page` for producing a file per page. The registered `docwen_split_pdf` tool uses `split.pdf.partition` and produces two PDFs containing the selected and remaining pages.
+- Core’s `convert.docx.to_markdown` can advertise `base64` in its `image_mode` options. The registered `docwen_convert` tool exposes `keepImages` for this conversion. When the plugin maps it to `image_mode`, the values are `file` and `omit`.
 
 ## Tool write behavior
 

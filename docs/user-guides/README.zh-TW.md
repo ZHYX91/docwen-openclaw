@@ -37,7 +37,7 @@
 
 在 Linux 上，如果外掛提示輸出檔案系統不受支援，請改用 Linux 原生檔案系統中的資料夾。WSL 掛載的 Windows 磁碟可能出現這種情況。
 
-執行不帶參數的 `docwen_info`，可查看 DocWen 的運作狀態、外掛支援的轉換目標，以及各項功能的 ID、操作類型和可用狀態。若要查看某項功能的輸入和選項，請將正確的 ID 傳給 `capabilityId`。
+執行不帶參數的 `docwen_info`，可查看 DocWen 的運作狀態、外掛支援的轉換目標，以及 DocWen Core 公布的各項功能的 ID、操作類型和可用狀態。若要查看某項功能的輸入和選項，請將正確的 ID 傳給 `capabilityId`。若要在 OpenClaw 中執行操作，請從目前代理程式獲准使用的已註冊工具中選擇，並依照該工具的輸入參數填寫。
 
 **Markdown 裡的圖片：** 將 Markdown 轉成 Word 前，請呼叫 `docwen_info` 並傳入 `{"capabilityId":"convert.markdown_source.to_docx"}`，確認功能是否可用及支援哪些選項。將 Markdown 當成 `source` 文件，每張引用圖片分別以 `linked_resource` 提供，並讓 `logicalPath` 與原文中的圖片路徑對應。實體檔案必須位於 Gateway 電腦；外掛不會自動搜尋相鄰圖片。只有所選功能明確支援時才加入 `keepImages`、`ocr` 或 `ocrLanguage`，不要為一般圖片嵌入自行加上這些選項。
 

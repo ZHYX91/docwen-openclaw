@@ -37,7 +37,7 @@ Las conversiones requieren rutas absolutas en el equipo del Gateway. Elige una c
 
 En Linux, si el plugin indica que el sistema de archivos de salida no es compatible, elige una carpeta en un sistema de archivos nativo de Linux. Esto puede ocurrir con unidades de Windows montadas en WSL.
 
-`docwen_info` sin argumentos muestra el estado de DocWen, los formatos de salida del plugin y un resumen de las capacidades con su ID, operación y disponibilidad. Para consultar las entradas y opciones de una capacidad, pasa su ID exacto en `capabilityId`.
+`docwen_info` sin argumentos muestra el estado de DocWen, los formatos de salida del plugin y un resumen de las capacidades que publica DocWen Core, con su ID, operación y disponibilidad. Para consultar las entradas y opciones de una capacidad, pasa su ID exacto en `capabilityId`. Para realizar una operación, elige una herramienta registrada que el agente actual de OpenClaw tenga permiso para usar y sigue sus parámetros de entrada.
 
 **Imágenes en Markdown:** Antes de convertir Markdown a Word, llama a `docwen_info` con `{"capabilityId":"convert.markdown_source.to_docx"}` para consultar su disponibilidad y sus opciones. Envía Markdown como documento `source` y cada imagen enlazada por separado como `linked_resource`; su `logicalPath` debe coincidir con el destino escrito en Markdown. Todos los archivos físicos deben estar en el equipo Gateway; el complemento no busca imágenes en carpetas vecinas. Usa `keepImages`, `ocr` u `ocrLanguage` solo si la capacidad elegida admite realmente esas opciones.
 

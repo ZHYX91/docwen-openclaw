@@ -37,7 +37,7 @@ OpenClaw から DocWen を使って、文書のチェック、ファイルの変
 
 Linux で出力先のファイルシステムが未対応と表示された場合は、Linux ネイティブのファイルシステム上にあるフォルダーを選んでください。Windows のドライブを WSL にマウントしている場合などに、この問題が起きることがあります。
 
-引数なしの `docwen_info` は、DocWen の状態、プラグインの変換先形式、各機能の ID・操作・利用可否を表示します。機能の入力やオプションを確認するには、正確な ID を `capabilityId` に指定します。
+引数なしの `docwen_info` は、DocWen の状態、プラグインの変換先形式、DocWen Core が公開する各機能の ID・操作・利用可否を表示します。機能の入力やオプションを確認するには、正確な ID を `capabilityId` に指定します。OpenClaw で操作を実行するときは、現在のエージェントに許可されている登録済みツールを選び、そのツールの入力項目に従ってください。
 
 **Markdown の画像：** Markdown → Word では、まず `docwen_info` に `{"capabilityId":"convert.markdown_source.to_docx"}` を指定し、機能が使えるかと対応オプションを確認してください。Markdown を `source` 文書として、参照する画像をそれぞれ `linked_resource` として渡し、`logicalPath` を本文に書かれた画像パスと一致させます。実ファイルは Gateway のコンピューター上に必要で、隣接フォルダーは自動検索されません。`keepImages`、`ocr`、`ocrLanguage` は、選んだ機能が明示的に対応する場合だけ指定してください。
 

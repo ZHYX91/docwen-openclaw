@@ -73,7 +73,7 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
       name: "docwen_info",
       label: "Check DocWen",
       description:
-        "Check DocWen health, list installed capabilities, and see the output formats accepted by docwen_convert. Pass capabilityId to see one capability's inputs and options.",
+        "Check DocWen health, list installed Core capabilities, and see the output formats accepted by docwen_convert. Pass capabilityId for Core inputs and options. To act, use an available OpenClaw tool with that tool's own parameters.",
       parameters: Type.Object(
         {
           capabilityId: Type.Optional(

@@ -37,7 +37,7 @@ OpenClaw에서 DocWen으로 문서를 검사하고 파일을 변환하며 PDF와
 
 Linux에서 출력 파일시스템을 지원하지 않는다는 메시지가 나오면 Linux 자체 파일시스템에 있는 폴더를 선택하세요. Windows 드라이브를 WSL에 마운트한 경우 이런 문제가 발생할 수 있습니다.
 
-인수 없이 `docwen_info`를 실행하면 DocWen 상태, 플러그인이 제공하는 변환 대상 형식, 기능별 ID·작업·사용 가능 여부가 표시됩니다. 기능의 입력과 옵션을 확인하려면 정확한 ID를 `capabilityId`로 지정하세요.
+인수 없이 `docwen_info`를 실행하면 DocWen 상태, 플러그인이 제공하는 변환 대상 형식, DocWen Core가 공개하는 기능별 ID·작업·사용 가능 여부가 표시됩니다. 기능의 입력과 옵션을 확인하려면 정확한 ID를 `capabilityId`로 지정하세요. OpenClaw에서 작업을 실행할 때는 현재 에이전트에 허용된 등록 도구를 선택하고 해당 도구의 입력 항목을 따르세요.
 
 **Markdown 이미지:** Markdown을 Word로 변환하기 전에 `docwen_info`에 `{"capabilityId":"convert.markdown_source.to_docx"}`를 전달해 기능을 사용할 수 있는지와 지원 옵션을 확인하세요. Markdown은 `source` 문서로, 각 참조 이미지는 별도의 `linked_resource`로 제공하고 `logicalPath`는 Markdown에 적힌 이미지 경로와 맞춰야 합니다. 실제 파일은 Gateway 컴퓨터에 있어야 하며 플러그인은 옆 폴더를 자동 검색하지 않습니다. `keepImages`, `ocr`, `ocrLanguage`는 선택한 기능에서 해당 옵션을 명시적으로 제공할 때만 지정하세요.
 
