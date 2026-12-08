@@ -29,7 +29,7 @@ Instala **DocWen 0.24.2 o posterior** por separado antes de usar este plugin. [D
 
    Con el perfil `full` de OpenClaw, las herramientas de escritura pueden quedar disponibles en cuanto se activa el plugin. Para usar DocWen en modo de solo lectura, añade a `tools.deny` los nombres de las herramientas de escritura de la [configuración de ejemplo](../../openclaw-config.example.json5) y conserva las entradas existentes. Si `docwen_info` no está disponible, consulta la [configuración de acceso a las herramientas (en inglés)](../technical-details.md#tool-access).
 
-   Para habilitar una herramienta de escritura concreta, como `docwen_convert`, retira su entrada de la lista de bloqueo que se aplica al agente. Si tu política exige además un permiso explícito, añade su nombre a la lista `allow` o `alsoAllow` correspondiente. Usa solo una de estas claves por ámbito.
+   Para habilitar una herramienta de escritura concreta, como `docwen_convert`, retira su entrada de la lista de bloqueo que se aplica al agente. Si el perfil excluye la herramienta, amplía el perfil con `alsoAllow`. Si también se aplica una lista `allow` explícita, añade la herramienta a esa lista. Si necesitas ambas claves, configúralas en ámbitos distintos.
 
 4. **Prueba la conexión sin modificar archivos.** Pide a OpenClaw que ejecute `docwen_info` para comprobar que DocWen está listo. Después, usa `docwen_inspect` para examinar un archivo, `docwen_resources` para buscar un formato o una plantilla, o `docwen_validate_markdown` para revisar Markdown. Cuando quieras convertir un archivo, permite la herramienta correspondiente y elige su carpeta de salida.
 

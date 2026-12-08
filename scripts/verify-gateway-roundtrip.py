@@ -365,7 +365,7 @@ def observe_source_core_cases(url, token, work, source_core, record, evidence_di
 
 
 @contextmanager
-def conversation_provider(source, output, write_tools):
+def conversation_provider(source, output, read_tools, write_tools):
     """A deterministic loopback provider exercises real agent tool policy and dispatch."""
     observed = set()
 
@@ -381,13 +381,13 @@ def conversation_provider(source, output, write_tools):
             actor = next((line for line in ("Full profile check", "Read-only check", "Authorized check")
                           if any(m["role"] == "user" and line in str(m.get("content")) for m in messages)), None)
             pending = []
-            if actor == "Full profile check" and "docwen_info" in tools and write_tools <= tools:
+            if actor == "Full profile check" and read_tools | write_tools <= tools:
                 observed.add("fullProfile")
                 delta = {"content": "The full profile exposes the document write tools."}
-            elif actor == "Read-only check" and "docwen_info" in tools and not tools & write_tools:
+            elif actor == "Read-only check" and read_tools <= tools and not tools & write_tools:
                 observed.add("readOnly")
                 delta = {"content": "Document writes are unavailable."}
-            elif actor == "Authorized check" and tools & write_tools == {"docwen_validate_docx"}:
+            elif actor == "Authorized check" and read_tools <= tools and tools & write_tools == {"docwen_validate_docx"}:
                 replies = [m for m in messages if m["role"] == "tool"]
                 if replies:
                     content = str(replies[-1].get("content"))
@@ -466,7 +466,7 @@ def observe_conversations(node, cli, work, env, observed, source, output):
     assert observed == {"fullProfile", "readOnly", "annotatedCopy"}, observed
     assert source.read_bytes() == original
     return {"provider": "deterministic loopback", "profile": "full", "fullProfileExposesWrites": True,
-            "readOnly": True, "authorizedWriteTool": "docwen_validate_docx", "annotatedCopy": True,
+            "readOnlyProfile": "minimal", "readOnly": True, "authorizedWriteTool": "docwen_validate_docx", "annotatedCopy": True,
             "sourceUnchanged": True}
 
 
@@ -491,7 +491,8 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
         manifest = json.load(tar.extractfile("package/openclaw.plugin.json"))
     plugin_tools = manifest["toolMetadata"]
     write_tools = {name for name, metadata in plugin_tools.items() if metadata.get("optional") is True}
-    assert write_tools and "docwen_info" not in write_tools
+    read_tools = set(plugin_tools) - write_tools
+    assert write_tools and "docwen_info" in read_tools
     if evidence_dir is not None:
         evidence_dir.mkdir(parents=True, exist_ok=False)
     package = read_json(Path("package.json"))
@@ -503,7 +504,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
         conversation_provider(
             Path(temporary).resolve() / "work" / "conversation-input.docx",
             Path(temporary).resolve() / "work" / "conversation-proofread",
-            write_tools,
+            read_tools, write_tools,
         ) as (provider_url, conversations),
     ):
         root = Path(temporary).resolve()
@@ -525,7 +526,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
                 "entries": {
                     "main": {"workspace": str(work)},
                     "reader": {"workspace": str(root / "reader"),
-                               "tools": {"deny": sorted(write_tools)}},
+                               "tools": {"profile": "minimal", "allow": sorted(read_tools), "deny": sorted(write_tools)}},
                     "writer": {"workspace": str(root / "writer"),
                                "tools": {"deny": sorted(write_tools - {"docwen_validate_docx"})}},
                 },
@@ -533,12 +534,12 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
             "models": {"providers": {"docwen-smoke": {
                 "baseUrl": provider_url, "apiKey": "synthetic-fixture", "api": "openai-completions",
                 "models": [{"id": "docwen-smoke", "name": "DocWen fixture", "input": ["text"],
-                            "reasoning": False, "contextWindow": 32768, "maxTokens": 2048}],
+                            "reasoning": False, "contextWindow": 131072, "maxTokens": 2048}],
             }}},
             "plugins": {"allow": ["docwen"], "entries": {"docwen": {"enabled": True, "config": {
                 "binaryPath": str(core), "language": "en_US", "readTimeoutMs": 30000, "writeTimeoutMs": 120000,
             }}}},
-            "tools": {"profile": "full", "toolSearch": False, "alsoAllow": sorted(set(plugin_tools) - write_tools)},
+            "tools": {"profile": "full", "toolSearch": False, "alsoAllow": sorted(read_tools)},
         }), encoding="utf-8")
         env = {
             "PATH": os.environ["PATH"],

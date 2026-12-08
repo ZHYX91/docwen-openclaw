@@ -29,7 +29,7 @@ Installieren Sie **DocWen 0.24.2 oder neuer** separat, bevor Sie dieses Plugin v
 
    Mit dem OpenClaw-Profil `full` können die schreibenden Werkzeuge schon nach dem Aktivieren des Plugins verfügbar sein. Für reinen Lesezugriff ergänzen Sie die Namen der schreibenden Werkzeuge aus der [Beispielkonfiguration](../../openclaw-config.example.json5) in `tools.deny` und behalten die vorhandenen Einträge bei. Falls `docwen_info` nicht verfügbar ist, siehe [Werkzeugzugriff (Englisch)](../technical-details.md#tool-access).
 
-   Wenn Sie ein einzelnes schreibendes Werkzeug wie `docwen_convert` freigeben möchten, entfernen Sie seinen Eintrag aus der für den Agenten geltenden Sperrliste. Falls Ihre Richtlinie außerdem eine Freigabe verlangt, ergänzen Sie den Namen in der geltenden Liste `allow` oder `alsoAllow`. Verwenden Sie je Geltungsbereich nur einen dieser Schlüssel.
+   Wenn Sie ein einzelnes schreibendes Werkzeug wie `docwen_convert` freigeben möchten, entfernen Sie seinen Eintrag aus der für den Agenten geltenden Sperrliste. Falls das Profil das Werkzeug ausschließt, erweitern Sie das Profil mit `alsoAllow`. Falls zusätzlich eine explizite `allow`-Liste gilt, ergänzen Sie das Werkzeug auch dort. Verteilen Sie die beiden Schlüssel bei Bedarf auf unterschiedliche Geltungsbereiche.
 
 4. **Die Verbindung prüfen, ohne Dateien zu ändern.** Bitten Sie OpenClaw, mit `docwen_info` zu prüfen, ob DocWen bereit ist. Prüfen Sie anschließend mit `docwen_inspect` eine Datei, suchen Sie mit `docwen_resources` ein Format oder eine Vorlage oder prüfen Sie mit `docwen_validate_markdown` Markdown. Wenn Sie eine Datei konvertieren möchten, erlauben Sie das entsprechende Werkzeug und wählen Sie den Ausgabeordner.
 

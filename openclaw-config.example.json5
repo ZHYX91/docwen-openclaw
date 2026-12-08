@@ -24,8 +24,9 @@
       "docwen_merge_tables",
       "docwen_merge_images_to_tiff",
     ],
-    // For restricted profiles, merge these read-only tool names into the existing alsoAllow list.
-    // If this scope already uses allow, append the names to allow and omit alsoAllow.
+    // These names extend a restricted profile. Merge them into the existing alsoAllow list.
+    // If tools.allow already exists, append these names there as well and put alsoAllow in
+    // agents.entries.<id>.tools instead, provided that agent scope has no allow key.
     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
   },
 }

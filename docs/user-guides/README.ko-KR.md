@@ -29,7 +29,7 @@ OpenClaw에서 DocWen으로 문서를 검사하고 파일을 변환하며 PDF와
 
    OpenClaw의 `full` 프로필에서는 플러그인을 켜면 쓰기 도구도 사용 가능해질 수 있습니다. 읽기 전용으로 쓰려면 [설정 예시](../../openclaw-config.example.json5)의 쓰기 도구 이름을 `tools.deny`에 추가하고 기존 항목은 유지하세요. `docwen_info`를 찾을 수 없다면 [도구 접근 설정(영어)](../technical-details.md#tool-access)을 참고하세요.
 
-   `docwen_convert`처럼 쓰기 도구 하나를 켜려면 해당 에이전트에 적용되는 차단 목록에서 그 항목을 제거하세요. 정책에서 명시적인 허용도 요구한다면 해당하는 `allow` 또는 `alsoAllow` 목록에 도구 이름을 추가하세요. 같은 설정 범위에는 두 키 중 하나만 사용하세요.
+   `docwen_convert`처럼 쓰기 도구 하나를 켜려면 해당 에이전트에 적용되는 차단 목록에서 그 항목을 제거하세요. 프로필이 해당 도구를 제외한다면 `alsoAllow`로 프로필을 확장하세요. 명시적인 `allow` 목록도 적용된다면 그 목록에도 도구를 추가하세요. 두 키가 모두 필요하다면 서로 다른 설정 범위에 두세요.
 
 4. **파일을 변경하지 않고 연결을 확인하세요.** OpenClaw에 `docwen_info`를 실행하도록 요청해 DocWen이 준비되었는지 확인합니다. 그런 다음 `docwen_inspect`로 파일을 검사하거나, `docwen_resources`로 형식이나 템플릿을 찾거나, `docwen_validate_markdown`으로 Markdown을 검사할 수 있습니다. 파일을 변환할 때는 해당 도구를 허용하고 출력 폴더를 선택하세요.
 

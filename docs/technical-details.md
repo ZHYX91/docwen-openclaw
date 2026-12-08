@@ -21,9 +21,11 @@ OpenClaw 2026.10.5 local setup sets `tools.profile` to `"full"` when no profile 
 
 For read-only DocWen across the Gateway, append the write-tool names from the [example configuration](../openclaw-config.example.json5) to `tools.deny`. To restrict only one agent, add those names to `agents.entries.<id>.tools.deny` for that agent. Keep all existing deny entries. Deny takes precedence over a profile or an allow entry.
 
-The read-only tools are `docwen_info`, `docwen_inspect`, `docwen_resources`, and `docwen_validate_markdown`. If the active profile or allow list excludes a read-only tool you need, add its name to the applicable list. Use the existing `allow` list when present, or `alsoAllow` to extend the profile. OpenClaw accepts one of these keys per scope.
+The read-only tools are `docwen_info`, `docwen_inspect`, `docwen_resources`, and `docwen_validate_markdown`. To make a tool available under a restricted profile, add its name to the applicable `alsoAllow` list if the profile excludes it. OpenClaw then applies explicit `allow` lists as separate filters. If any of those lists apply, add the name there too. OpenClaw accepts one of `allow` and `alsoAllow` per scope.
 
-To open one write tool, remove its entry from the deny list that applies to the agent. If the active rules also require an explicit grant, add the specific tool name to the applicable `allow` or `alsoAllow` list. Keep the other write-tool denies. Any other rule that denies the tool continues to take precedence.
+For example, if the `reports` agent uses a restricted profile and has no `allow` key at its own tool scope, append `docwen_info` to the existing `tools.allow` list and add it to `agents.entries.reports.tools.alsoAllow`. This grants the tool at both layers while preserving the profile and existing list entries.
+
+To open one write tool, remove its entry from the deny list that applies to the agent and keep the other write-tool denies. Use the same profile and allow-list steps for that tool if those filters still exclude it. Any other rule that denies the tool continues to take precedence.
 
 ## Process, protocol and filesystem boundaries
 

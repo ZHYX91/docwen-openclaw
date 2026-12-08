@@ -29,7 +29,7 @@ Install **DocWen 0.24.2 or later** separately before using this plugin. [Downloa
 
    OpenClaw's `full` profile can make the write tools available as soon as the plugin is enabled. For read-only use, add the write-tool names from the [example configuration](openclaw-config.example.json5) to `tools.deny` and keep the entries already there. If `docwen_info` is missing, see [tool access settings](docs/technical-details.md#tool-access).
 
-   To enable a single write tool such as `docwen_convert`, remove its entry from the deny list that applies to the agent. If your policy also requires an allow entry, add the tool by name to the applicable `allow` or `alsoAllow` list. Use only one of those two keys per scope.
+   To enable a single write tool such as `docwen_convert`, remove its entry from the deny list that applies to the agent. If the profile excludes the tool, use `alsoAllow` to extend the profile. If an explicit `allow` list also applies, add the tool there too. Use separate scopes when both keys are needed.
 
 4. **Test the connection without changing files.** Ask OpenClaw to run `docwen_info` to check that DocWen is ready. Then use `docwen_inspect` to check a file, `docwen_resources` to find a format or template, or `docwen_validate_markdown` to check Markdown. When you want to convert a file, allow the relevant tool and choose its output folder.
 

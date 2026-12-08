@@ -29,7 +29,7 @@ Trước khi sử dụng plugin này, hãy cài riêng **DocWen 0.24.2 trở lê
 
    Với hồ sơ `full` của OpenClaw, các công cụ ghi có thể dùng được ngay khi bật plugin. Để dùng DocWen ở chế độ chỉ đọc, hãy thêm tên các công cụ ghi trong [cấu hình mẫu](../../openclaw-config.example.json5) vào `tools.deny` và giữ lại các mục hiện có. Nếu không thấy `docwen_info`, hãy xem [cài đặt quyền truy cập công cụ (tiếng Anh)](../technical-details.md#tool-access).
 
-   Để bật một công cụ ghi cụ thể như `docwen_convert`, hãy bỏ mục tương ứng khỏi danh sách chặn áp dụng cho tác nhân. Nếu chính sách còn yêu cầu cấp quyền rõ ràng, hãy thêm tên công cụ vào danh sách `allow` hoặc `alsoAllow` áp dụng. Chỉ dùng một trong hai khóa trong cùng phạm vi cấu hình.
+   Để bật một công cụ ghi cụ thể như `docwen_convert`, hãy bỏ mục tương ứng khỏi danh sách chặn áp dụng cho tác nhân. Nếu hồ sơ loại trừ công cụ, hãy mở rộng hồ sơ bằng `alsoAllow`. Nếu còn có danh sách `allow` áp dụng cho tác nhân, hãy thêm công cụ vào danh sách đó. Khi cần cả hai khóa, hãy đặt chúng ở hai phạm vi cấu hình khác nhau.
 
 4. **Kiểm tra kết nối mà không thay đổi tệp.** Yêu cầu OpenClaw chạy `docwen_info` để kiểm tra DocWen đã sẵn sàng chưa. Sau đó dùng `docwen_inspect` để kiểm tra một tệp, `docwen_resources` để tìm định dạng hoặc mẫu, hoặc `docwen_validate_markdown` để kiểm tra Markdown. Khi cần chuyển đổi tệp, hãy cho phép công cụ tương ứng và chọn thư mục đầu ra.
 

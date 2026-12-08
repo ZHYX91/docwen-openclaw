@@ -29,7 +29,7 @@
 
    OpenClaw 使用 `full` 配置时，启用插件就可能开放写入工具。如果只想检查文件，把[配置示例](../../openclaw-config.example.json5)中的写入工具名称加入 `tools.deny`，保留原有的拒绝项。若找不到 `docwen_info`，请查看[工具权限设置（英文）](../technical-details.md#tool-access)。
 
-   要开放某一个写入工具，例如 `docwen_convert`，从该智能体适用的拒绝列表中移除这一项。如果当前规则还要求显式允许，再把工具名加到相应的 `allow` 或 `alsoAllow` 列表。同一层配置只能使用其中一个。
+   要开放某一个写入工具，例如 `docwen_convert`，先从该智能体适用的拒绝列表中移除这一项。如果当前配置档（`profile`）没有包含这个工具，用 `alsoAllow` 加进去。如果还有显式的 `allow` 列表限制，也要把工具加到该列表。需要两个键时，把它们放在不同层。
 
 4. **先检查连接，不改动文件。** 请 OpenClaw 运行 `docwen_info`，确认 DocWen 已就绪。然后可以用 `docwen_inspect` 检查文件，用 `docwen_resources` 查找格式或模板，或用 `docwen_validate_markdown` 检查 Markdown。需要转换文件时，再启用对应工具并选择输出文件夹。
 
