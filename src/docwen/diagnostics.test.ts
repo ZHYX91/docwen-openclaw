@@ -116,6 +116,43 @@ describe("shareable diagnostic snapshot", () => {
     },
   );
 
+  it.each([
+    ["file_empty", "invalid_request", "choose_nonempty_input"],
+    ["file_container_invalid", "invalid_request", "choose_valid_input"],
+    ["file_container_unsupported", "unsupported", "choose_supported_input_format"],
+    ["file_container_unrecognized", "invalid_request", "inspect_input_format"],
+    ["file_content_unrecognized", "invalid_request", "inspect_input_format"],
+    ["file_format_confirmation_required", "invalid_request", "check_file_extension"],
+    ["unsupported_format", "unsupported", "choose_supported_input_format"],
+  ])("explains the file admission failure %s using fixed public fields", (code, category, action) => {
+    const secret = "/private/original.docx";
+    const summary = diagnosticSummary({
+      error: new DocWenMachineError(`docwen_machine_remote:${code}`, `Private input: ${secret}`, {
+        category: "invalid_request",
+        details: { file: secret, admission: { reason_message: secret } },
+      }),
+      publication: newPublication(),
+    });
+    expect(summary).toMatchObject({
+      outcome: "failed",
+      publication_state: "not_published",
+      error_code: `docwen_${code}`,
+      error_category: category,
+      recovery_action: action,
+    });
+    expect(JSON.stringify(summary)).not.toContain(secret);
+  });
+
+  it("keeps other Core admission details out of the failure result", () => {
+    const summary = diagnosticSummary({
+      error: new DocWenMachineError("docwen_machine_remote:invalid_input", "private content", {
+        category: "invalid_request",
+      }),
+    });
+    expect(summary).toMatchObject({ error_code: "remote_error", recovery_action: "check_inputs" });
+    expect(JSON.stringify(summary)).not.toContain("private content");
+  });
+
   it("allows fixed delivery notices and counts repeated occurrences without leaking evidence", () => {
     const publication = newPublication();
     publication.state = "published";

@@ -122,6 +122,46 @@ const REMOTE_FAILURES = new Map([
     { code: "docwen_input_integrity_mismatch", category: "integrity", action: "prepare_current_source" },
   ],
   [
+    "docwen_machine_remote:file_empty",
+    { code: "docwen_file_empty", category: "invalid_request", action: "choose_nonempty_input" },
+  ],
+  [
+    "docwen_machine_remote:file_container_invalid",
+    { code: "docwen_file_container_invalid", category: "invalid_request", action: "choose_valid_input" },
+  ],
+  [
+    "docwen_machine_remote:file_container_unsupported",
+    {
+      code: "docwen_file_container_unsupported",
+      category: "unsupported",
+      action: "choose_supported_input_format",
+    },
+  ],
+  [
+    "docwen_machine_remote:file_container_unrecognized",
+    {
+      code: "docwen_file_container_unrecognized",
+      category: "invalid_request",
+      action: "inspect_input_format",
+    },
+  ],
+  [
+    "docwen_machine_remote:file_content_unrecognized",
+    { code: "docwen_file_content_unrecognized", category: "invalid_request", action: "inspect_input_format" },
+  ],
+  [
+    "docwen_machine_remote:file_format_confirmation_required",
+    {
+      code: "docwen_file_format_confirmation_required",
+      category: "invalid_request",
+      action: "check_file_extension",
+    },
+  ],
+  [
+    "docwen_machine_remote:unsupported_format",
+    { code: "docwen_unsupported_format", category: "unsupported", action: "choose_supported_input_format" },
+  ],
+  [
     "docwen_machine_remote:PDF-SPLIT-INVALID-INPUT",
     { code: "docwen_pdf_split_invalid_pages", category: "invalid_request", action: "check_pdf_pages" },
   ],

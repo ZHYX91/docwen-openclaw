@@ -70,6 +70,8 @@ Use `diagnostic_summary.recovery_action` to explain the next step. Reprepare a c
 
 For `check_pdf_pages`, check the page range and leave at least one page unselected. For `choose_pdf_without_shared_fields`, explain that this document has form fields shared across pages and DocWen cannot split it safely.
 
+For `choose_valid_input`, tell the user to get a fresh copy of the original file or save it again in the app that created it. For `inspect_input_format`, use `docwen_inspect` and tell the user which format to choose based on the detected content. If inspection cannot identify the format, ask the user to export a copy from the original app. For `choose_nonempty_input`, select a file that contains data. For `choose_supported_input_format`, export a copy in a supported format.
+
 For `check_file_extension`, use file inspection to identify the format. Ask the user to use a copy named with an extension that matches the detected format before converting.
 
 ## Artifact semantics

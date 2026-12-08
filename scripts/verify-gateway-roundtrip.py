@@ -346,12 +346,17 @@ def observe_source_core_cases(url, token, work, source_core, record, evidence_di
         "inputs": [{"file": str(duplicate), "kind": "document", "role": "source", "logicalPath": duplicate.name}],
         "to": "md", "outputDir": str(destination),
     }, expect_failure=True)
-    assert not rejected.get("output")
-    assert not list(destination.rglob("*")), "rejected ambiguous input left a partial output"
+    assert rejected["error"] == {"code": "docwen_file_container_invalid"}, rejected
+    assert rejected["publication"] == {"state": "not_published", "retry": "review_before_retry"}
+    summary = rejected["diagnostic_summary"]
+    assert summary["error_code"] == "docwen_file_container_invalid"
+    assert summary["error_category"] == "invalid_request" and summary["recovery_action"] == "choose_valid_input"
+    assert duplicate.name not in json.dumps(summary)
+    assert not rejected.get("output") and not destination.exists(), "invalid source left an output"
     assert hashlib.sha256(duplicate.read_bytes()).hexdigest() == original_hash
     outputs["sourceCaseRejection"] = {
         "status": rejected["status"], "error": rejected["error"],
-        "diagnostic_summary": rejected.get("diagnostic_summary"),
+        "diagnostic_summary": summary,
         "sourceSha256": original_hash, "sourceUnchanged": True, "partialOutputCount": 0,
     }
     if evidence_dir is not None:
