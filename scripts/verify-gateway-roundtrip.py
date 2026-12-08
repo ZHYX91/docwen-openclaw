@@ -411,8 +411,10 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
         }
         version = subprocess.check_output([node, cli, "--version"], env=env, text=True, timeout=15).strip()
         assert package["devDependencies"]["openclaw"] in version, version
+        # The exact digest-checked candidate is installed into empty fixture state.
+        # OpenClaw requires explicit trust for a local archive in noninteractive CI.
         install = subprocess.run(
-            [node, cli, "plugins", "install", "--accept-capabilities", str(archive)],
+            [node, cli, "plugins", "install", "--force", "--accept-capabilities", str(archive)],
             cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180,
         )
         if install.returncode:
