@@ -13,9 +13,19 @@
     },
   },
   tools: {
-    // Append these read-only DocWen tools to your Gateway tool settings.
-    // If tools.allow is already set, add these names to the existing list.
-    // OpenClaw accepts one of allow and alsoAllow per scope.
+    // Add these entries to tools.deny for read-only DocWen, including with the full profile.
+    // Keep the existing deny entries and profile.
+    deny: [
+      "docwen_convert",
+      "docwen_validate_docx",
+      "docwen_number_markdown",
+      "docwen_merge_pdfs",
+      "docwen_split_pdf",
+      "docwen_merge_tables",
+      "docwen_merge_images_to_tiff",
+    ],
+    // For restricted profiles, merge these read-only tool names into the existing alsoAllow list.
+    // If this scope already uses allow, append the names to allow and omit alsoAllow.
     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
   },
 }

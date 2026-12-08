@@ -14,8 +14,6 @@ Instala **DocWen 0.24.2 o posterior** por separado antes de usar este plugin. [D
 - Buscar problemas en Markdown sin modificar el original.
 - Convertir documentos, unir o dividir PDF y combinar hojas de cálculo o imágenes.
 
-Las herramientas que crean o modifican archivos están **desactivadas por defecto**. Tú eliges cuáles puede usar OpenClaw y dónde se guardan los resultados.
-
 ## Inicio rápido
 
 1. **Instala DocWen por separado.** En el equipo Windows x64 o Ubuntu 24.04 x64 que ejecuta tu Gateway, instala una [versión compatible de DocWen](https://github.com/ZHYX91/docwen/releases) (0.24.2 o posterior). Localiza la ruta absoluta completa de `DocWenCLI.exe` en Windows o de `DocWenCLI` en Linux. Instalar este plugin **no** instala DocWen.
@@ -27,17 +25,11 @@ Las herramientas que crean o modifican archivos están **desactivadas por defect
 
    Durante una instalación interactiva, OpenClaw te pide que revises las funciones del plugin.
 
-3. **Indica al plugin dónde está DocWen.** Usa [`openclaw-config.example.json5`](../../openclaw-config.example.json5) como punto de partida. Pon en `plugins.entries.docwen.config.binaryPath` la ruta absoluta del ejecutable DocWenCLI instalado en el equipo del Gateway. Añade estas cuatro herramientas de solo lectura de DocWen a la configuración del Gateway.
+3. **Indica al plugin dónde está DocWen.** Pon en `plugins.entries.docwen.config.binaryPath` la ruta absoluta del ejecutable DocWenCLI instalado en el equipo del Gateway.
 
-   ```json5
-   tools: {
-     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
-   }
-   ```
+   Con el perfil `full` de OpenClaw, las herramientas de escritura pueden quedar disponibles en cuanto se activa el plugin. Para usar DocWen en modo de solo lectura, añade a `tools.deny` los nombres de las herramientas de escritura de la [configuración de ejemplo](../../openclaw-config.example.json5) y conserva las entradas existentes. Si `docwen_info` no está disponible, consulta la [configuración de acceso a las herramientas (en inglés)](../technical-details.md#tool-access).
 
-   Si ya tienes una lista `tools.allow`, añade ahí estas cuatro herramientas para conservar las reglas actuales, ya que OpenClaw solo admite una de las claves `allow` y `alsoAllow` en el mismo ámbito.
-
-   Para autorizar conversiones más adelante, añade a esa lista la herramienta de escritura concreta, como `"docwen_convert"`. Permitir `"docwen"` habilita todo el grupo, incluidas todas las herramientas de escritura.
+   Para habilitar una herramienta de escritura concreta, como `docwen_convert`, retira su entrada de la lista de bloqueo que se aplica al agente. Si tu política exige además un permiso explícito, añade su nombre a la lista `allow` o `alsoAllow` correspondiente. Usa solo una de estas claves por ámbito.
 
 4. **Prueba la conexión sin modificar archivos.** Pide a OpenClaw que ejecute `docwen_info` para comprobar que DocWen está listo. Después, usa `docwen_inspect` para examinar un archivo, `docwen_resources` para buscar un formato o una plantilla, o `docwen_validate_markdown` para revisar Markdown. Cuando quieras convertir un archivo, permite la herramienta correspondiente y elige su carpeta de salida.
 
@@ -49,25 +41,25 @@ En Linux, si el plugin indica que el sistema de archivos de salida no es compati
 
 ## Cómo funciona
 
-OpenClaw ejecuta el programa local de DocWen. Examinar un archivo no lo modifica; para convertir o combinar archivos, debes permitir por separado la herramienta de escritura correspondiente y elegir una carpeta de salida. El plugin comprueba los resultados antes de guardarlos y no repite automáticamente una escritura cuyo resultado sea incierto.
+OpenClaw ejecuta el programa local de DocWen. Examinar un archivo lo deja intacto. Para convertir o combinar archivos, elige una carpeta de salida. El plugin comprueba los resultados antes de guardarlos y no repite automáticamente una escritura cuyo resultado sea incierto.
 
 Las rutas deben apuntar a archivos en **el equipo del Gateway**, no en otro dispositivo conectado a OpenClaw. Consulta los [detalles técnicos y de seguridad (en inglés)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md) para conocer las reglas exactas de entrada, el comportamiento de la cancelación y los estados de recuperación.
 
 ## Herramientas
 
-| Herramienta                   | Qué hace                                                        | Permiso               |
-| ----------------------------- | --------------------------------------------------------------- | --------------------- |
-| `docwen_info`                 | Comprobar la instalación de DocWen y las funciones disponibles  | Solo lectura          |
-| `docwen_inspect`              | Identificar el formato de un archivo y las acciones disponibles | Solo lectura          |
-| `docwen_resources`            | Explorar formatos, plantillas y esquemas de numeración          | Solo lectura          |
-| `docwen_validate_markdown`    | Revisar Markdown y contar hallazgos por regla                   | Solo lectura          |
-| `docwen_convert`              | Convertir archivos al formato elegido                           | Permitir por separado |
-| `docwen_validate_docx`        | Revisar un DOCX existente y guardar una copia con comentarios   | Permitir por separado |
-| `docwen_number_markdown`      | Añadir o quitar la numeración de los títulos Markdown           | Permitir por separado |
-| `docwen_merge_pdfs`           | Unir PDF en el orden indicado                                   | Permitir por separado |
-| `docwen_split_pdf`            | Guardar las páginas seleccionadas y las restantes en dos PDF    | Permitir por separado |
-| `docwen_merge_tables`         | Combinar hojas de cálculo                                       | Permitir por separado |
-| `docwen_merge_images_to_tiff` | Combinar imágenes en un TIFF                                    | Permitir por separado |
+| Herramienta                   | Qué hace                                                        | Acceso al archivo |
+| ----------------------------- | --------------------------------------------------------------- | ----------------- |
+| `docwen_info`                 | Comprobar la instalación de DocWen y las funciones disponibles  | Solo lectura      |
+| `docwen_inspect`              | Identificar el formato de un archivo y las acciones disponibles | Solo lectura      |
+| `docwen_resources`            | Explorar formatos, plantillas y esquemas de numeración          | Solo lectura      |
+| `docwen_validate_markdown`    | Revisar Markdown y contar hallazgos por regla                   | Solo lectura      |
+| `docwen_convert`              | Convertir archivos al formato elegido                           | Guarda resultados |
+| `docwen_validate_docx`        | Revisar un DOCX existente y guardar una copia con comentarios   | Guarda resultados |
+| `docwen_number_markdown`      | Añadir o quitar la numeración de los títulos Markdown           | Guarda resultados |
+| `docwen_merge_pdfs`           | Unir PDF en el orden indicado                                   | Guarda resultados |
+| `docwen_split_pdf`            | Guardar las páginas seleccionadas y las restantes en dos PDF    | Guarda resultados |
+| `docwen_merge_tables`         | Combinar hojas de cálculo                                       | Guarda resultados |
+| `docwen_merge_images_to_tiff` | Combinar imágenes en un TIFF                                    | Guarda resultados |
 
 Para anotar un archivo Word existente, permita `docwen_validate_docx` y elija un `outputDir` separado. El original se conserva; `output.preferred_artifact` indica la copia con comentarios. Para Markdown → DOCX, el objeto opcional `docwen_convert.proofread` acepta `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule` y `enableSensitiveWord`. Las reglas omitidas usan los valores predeterminados de DocWen instalado. Solo se revisa el documento Word generado. Ejecute primero `docwen_info`: si no está disponible `validate.docx` o la opción `proofread` de la conversión elegida, actualice DocWen antes de usarla. Estas opciones no se aplican a las exportaciones de hojas de cálculo.
 

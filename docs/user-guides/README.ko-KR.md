@@ -14,8 +14,6 @@ OpenClaw에서 DocWen으로 문서를 검사하고 파일을 변환하며 PDF와
 - 원본을 수정하지 않고 Markdown의 문제를 검사합니다.
 - 문서를 변환하고, PDF를 병합하거나 분할하고, 스프레드시트나 이미지를 합칩니다.
 
-파일을 만들거나 변경하는 도구는 **기본적으로 꺼져 있습니다**. OpenClaw에서 사용할 도구와 결과를 저장할 위치는 직접 지정합니다.
-
 ## 빠른 시작
 
 1. **DocWen을 별도로 설치하세요.** Gateway가 실행되는 Windows x64 또는 Ubuntu 24.04 x64 컴퓨터에 호환되는 [DocWen 릴리스](https://github.com/ZHYX91/docwen/releases)(0.24.2 이상)를 설치합니다. Windows에서는 `DocWenCLI.exe`, Linux에서는 `DocWenCLI`의 전체 절대 경로를 확인하세요. 이 플러그인을 설치해도 DocWen이 **함께 설치되지는 않습니다**.
@@ -27,17 +25,11 @@ OpenClaw에서 DocWen으로 문서를 검사하고 파일을 변환하며 PDF와
 
    대화형으로 설치하면 OpenClaw에서 플러그인의 기능을 검토하라는 안내가 표시됩니다.
 
-3. **플러그인에 DocWen 경로를 지정하세요.** [`openclaw-config.example.json5`](../../openclaw-config.example.json5)를 참고하세요. `plugins.entries.docwen.config.binaryPath`에 Gateway가 실행되는 컴퓨터에 설치된 DocWenCLI 실행 파일의 절대 경로를 지정하세요. 아래의 읽기 전용 DocWen 도구 네 개를 Gateway 설정에 추가하세요.
+3. **플러그인에 DocWen 경로를 지정하세요.** `plugins.entries.docwen.config.binaryPath`에 Gateway가 실행되는 컴퓨터에 설치된 DocWenCLI 실행 파일의 절대 경로를 지정하세요.
 
-   ```json5
-   tools: {
-     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
-   }
-   ```
+   OpenClaw의 `full` 프로필에서는 플러그인을 켜면 쓰기 도구도 사용 가능해질 수 있습니다. 읽기 전용으로 쓰려면 [설정 예시](../../openclaw-config.example.json5)의 쓰기 도구 이름을 `tools.deny`에 추가하고 기존 항목은 유지하세요. `docwen_info`를 찾을 수 없다면 [도구 접근 설정(영어)](../technical-details.md#tool-access)을 참고하세요.
 
-   OpenClaw에서는 같은 설정 범위에 `allow`와 `alsoAllow` 중 하나만 쓸 수 있으므로, `tools.allow`가 이미 설정돼 있다면 그 목록에 이 네 도구를 추가해 기존 규칙을 유지하세요.
-
-   나중에 변환을 허용하려면 `"docwen_convert"`처럼 사용할 쓰기 도구를 이 목록에 개별적으로 추가하세요. `"docwen"`을 허용하면 모든 쓰기 도구를 포함한 전체 그룹이 활성화됩니다.
+   `docwen_convert`처럼 쓰기 도구 하나를 켜려면 해당 에이전트에 적용되는 차단 목록에서 그 항목을 제거하세요. 정책에서 명시적인 허용도 요구한다면 해당하는 `allow` 또는 `alsoAllow` 목록에 도구 이름을 추가하세요. 같은 설정 범위에는 두 키 중 하나만 사용하세요.
 
 4. **파일을 변경하지 않고 연결을 확인하세요.** OpenClaw에 `docwen_info`를 실행하도록 요청해 DocWen이 준비되었는지 확인합니다. 그런 다음 `docwen_inspect`로 파일을 검사하거나, `docwen_resources`로 형식이나 템플릿을 찾거나, `docwen_validate_markdown`으로 Markdown을 검사할 수 있습니다. 파일을 변환할 때는 해당 도구를 허용하고 출력 폴더를 선택하세요.
 
@@ -49,25 +41,25 @@ Linux에서 출력 파일시스템을 지원하지 않는다는 메시지가 나
 
 ## 작동 방식
 
-OpenClaw는 로컬 DocWen 실행 파일을 호출합니다. 파일을 검사할 때는 원본이 바뀌지 않습니다. 파일을 변환하거나 합치려면 쓰기 도구를 별도로 허용하고 출력 폴더를 직접 선택해야 합니다. 플러그인은 결과를 검증한 뒤 저장하며, 결과가 불확실한 쓰기를 자동으로 반복하지 않습니다.
+OpenClaw는 로컬 DocWen 실행 파일을 호출합니다. 파일을 검사할 때는 원본을 그대로 유지합니다. 파일을 변환하거나 합칠 때는 출력 폴더를 선택하세요. 플러그인은 결과를 검증한 뒤 저장하며 결과가 불확실한 쓰기를 자동으로 반복하지 않습니다.
 
 경로는 OpenClaw에 연결된 다른 기기가 아니라 **Gateway 컴퓨터**의 파일을 가리켜야 합니다. 정확한 입력 규칙, 취소 시 동작, 복구 상태는 [기술 및 안전 세부 사항(영어)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md)을 확인하세요.
 
 ## 도구
 
-| 도구                          | 기능                                              | 권한           |
-| ----------------------------- | ------------------------------------------------- | -------------- |
-| `docwen_info`                 | DocWen 설치 상태와 사용 가능한 기능 확인          | 읽기 전용      |
-| `docwen_inspect`              | 파일 형식과 가능한 작업 확인                      | 읽기 전용      |
-| `docwen_resources`            | 형식, 템플릿, 번호 매기기 방식 조회               | 읽기 전용      |
-| `docwen_validate_markdown`    | Markdown을 검사하고 규칙별 문제 수 집계           | 읽기 전용      |
-| `docwen_convert`              | 파일을 선택한 형식으로 변환                       | 개별 허용 필요 |
-| `docwen_validate_docx`        | 기존 DOCX를 교정하고 주석이 있는 사본 저장        | 개별 허용 필요 |
-| `docwen_number_markdown`      | Markdown 제목 번호 추가 또는 제거                 | 개별 허용 필요 |
-| `docwen_merge_pdfs`           | 지정한 순서대로 PDF 병합                          | 개별 허용 필요 |
-| `docwen_split_pdf`            | 선택한 페이지와 나머지 페이지를 별도의 PDF로 저장 | 개별 허용 필요 |
-| `docwen_merge_tables`         | 스프레드시트 합치기                               | 개별 허용 필요 |
-| `docwen_merge_images_to_tiff` | 여러 이미지를 하나의 TIFF로 합치기                | 개별 허용 필요 |
+| 도구                          | 기능                                              | 파일 접근 |
+| ----------------------------- | ------------------------------------------------- | --------- |
+| `docwen_info`                 | DocWen 설치 상태와 사용 가능한 기능 확인          | 읽기 전용 |
+| `docwen_inspect`              | 파일 형식과 가능한 작업 확인                      | 읽기 전용 |
+| `docwen_resources`            | 형식, 템플릿, 번호 매기기 방식 조회               | 읽기 전용 |
+| `docwen_validate_markdown`    | Markdown을 검사하고 규칙별 문제 수 집계           | 읽기 전용 |
+| `docwen_convert`              | 파일을 선택한 형식으로 변환                       | 결과 저장 |
+| `docwen_validate_docx`        | 기존 DOCX를 교정하고 주석이 있는 사본 저장        | 결과 저장 |
+| `docwen_number_markdown`      | Markdown 제목 번호 추가 또는 제거                 | 결과 저장 |
+| `docwen_merge_pdfs`           | 지정한 순서대로 PDF 병합                          | 결과 저장 |
+| `docwen_split_pdf`            | 선택한 페이지와 나머지 페이지를 별도의 PDF로 저장 | 결과 저장 |
+| `docwen_merge_tables`         | 스프레드시트 합치기                               | 결과 저장 |
+| `docwen_merge_images_to_tiff` | 여러 이미지를 하나의 TIFF로 합치기                | 결과 저장 |
 
 기존 Word 파일에 교정 주석을 추가하려면 `docwen_validate_docx`를 허용하고 별도의 `outputDir`를 선택하세요. 원본은 보존되며 `output.preferred_artifact`가 주석이 있는 사본을 가리킵니다. Markdown → DOCX에서는 선택 사항인 `docwen_convert.proofread` 객체에 `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule`, `enableSensitiveWord`를 지정할 수 있습니다. 생략한 규칙은 설치된 DocWen의 기본값을 사용하며 생성된 Word 문서만 교정합니다. 먼저 `docwen_info`를 실행하세요. `validate.docx` 또는 선택한 변환의 `proofread` 옵션이 없으면 사용 전에 DocWen을 업데이트하세요. 이 옵션은 스프레드시트 내보내기에 적용되지 않습니다.
 

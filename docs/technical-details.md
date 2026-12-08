@@ -4,7 +4,7 @@ This reference explains the implementation and safety boundaries behind the shor
 
 ## Configuration
 
-Put these settings under `plugins.entries.docwen.config`. The [example configuration](../openclaw-config.example.json5) starts with read-only tools enabled.
+Put these settings under `plugins.entries.docwen.config`.
 
 | Setting          | Default            | Purpose                                                                                  |
 | ---------------- | ------------------ | ---------------------------------------------------------------------------------------- |
@@ -14,6 +14,16 @@ Put these settings under `plugins.entries.docwen.config`. The [example configura
 | `writeTimeoutMs` | `600000`           | Overall time limit for preparing and running a document task, in milliseconds            |
 
 Both time limits accept values from `1000` to `1800000`. With `language: "auto"`, the plugin omits the task locale and DocWen uses its independently saved output language. To request another output language, use a code accepted by the [configuration schema](../src/config.ts) and included in your DocWen installation; for example, Arabic uses `ar_SA`. Explicit language applies only to task options that support it; it does not translate document body text, follow the Core UI language, or change a selected template's stable ID. Resource display names may be localized independently. The plugin's OpenClaw tool labels and descriptions remain in English.
+
+### Tool access
+
+OpenClaw 2026.10.5 local setup sets `tools.profile` to `"full"` when no profile is configured. An explicit `full` profile selects optional tools from enabled plugins, including DocWen's write tools. OpenClaw's remaining tool policies still apply. See [OpenClaw's tool policy reference](https://docs.openclaw.ai/gateway/config-tools/tool-policy).
+
+For read-only DocWen across the Gateway, append the write-tool names from the [example configuration](../openclaw-config.example.json5) to `tools.deny`. To restrict only one agent, add those names to `agents.entries.<id>.tools.deny` for that agent. Keep all existing deny entries. Deny takes precedence over a profile or an allow entry.
+
+The read-only tools are `docwen_info`, `docwen_inspect`, `docwen_resources`, and `docwen_validate_markdown`. If the active profile or allow list excludes a read-only tool you need, add its name to the applicable list. Use the existing `allow` list when present, or `alsoAllow` to extend the profile. OpenClaw accepts one of these keys per scope.
+
+To open one write tool, remove its entry from the deny list that applies to the agent. If the active rules also require an explicit grant, add the specific tool name to the applicable `allow` or `alsoAllow` list. Keep the other write-tool denies. Any other rule that denies the tool continues to take precedence.
 
 ## Process, protocol and filesystem boundaries
 
@@ -30,7 +40,7 @@ The plugin starts a local DocWen process for each request. Read-only checks do n
 - The DocWen child receives a bounded environment that preserves the relevant platform home and profile-directory variables, temporary directories, and `DOCWEN_DATA_DIR`, `DOCWEN_CONFIG_DIR`, `DOCWEN_LOG_DIR` and truthy `DOCWEN_LOG_TO_TEMP`. DATA selects a whole profile; CONFIG and LOG override only their components. Relative selectors are resolved before changing the child working directory. Other ambient `DOCWEN_*` variables, credentials and Node options are not forwarded.
 - Accepted Artifact Bundles are limited to 256 artifacts, 512 MiB per artifact, and 1 GiB in aggregate. Artifact SHA-256 verification is streamed and fails closed if a file changes while being read.
 - Markdown validation accepts a verified `docwen.proofread_report.v2` whose source digest matches the submitted Markdown bytes. Invalid reports return an error without a report payload.
-- Read operations do not retain converter artifacts. Persistent writes are optional and require an OpenClaw allow policy.
+- Read operations do not retain converter artifacts. OpenClaw's effective tool policy controls access to persistent writes.
 - Every persistent write commits a complete, integrity-checked Artifact Bundle to an explicit directory.
 
 ## Tool write behavior

@@ -378,13 +378,16 @@ def conversation_provider(source, output, write_tools):
             assert self.path == "/v1/chat/completions"
             messages = request["messages"]
             tools = {tool["function"]["name"] for tool in request.get("tools", [])}
-            actor = next((line for line in ("Read-only check", "Authorized check")
+            actor = next((line for line in ("Full profile check", "Read-only check", "Authorized check")
                           if any(m["role"] == "user" and line in str(m.get("content")) for m in messages)), None)
             pending = []
-            if actor == "Read-only check" and "docwen_info" in tools and not tools & write_tools:
+            if actor == "Full profile check" and "docwen_info" in tools and write_tools <= tools:
+                observed.add("fullProfile")
+                delta = {"content": "The full profile exposes the document write tools."}
+            elif actor == "Read-only check" and "docwen_info" in tools and not tools & write_tools:
                 observed.add("readOnly")
                 delta = {"content": "Document writes are unavailable."}
-            elif actor == "Authorized check" and "docwen_validate_docx" in tools:
+            elif actor == "Authorized check" and tools & write_tools == {"docwen_validate_docx"}:
                 replies = [m for m in messages if m["role"] == "tool"]
                 if replies:
                     content = str(replies[-1].get("content"))
@@ -439,8 +442,9 @@ def conversation_provider(source, output, write_tools):
 def observe_conversations(node, cli, work, env, observed, source, output):
     original = source.read_bytes()
     for agent, prompt in (
+        ("main", "Full profile check. Which tools are available?"),
         ("reader", "Read-only check. Please proofread the Word document."),
-        ("main", "Authorized check. Please proofread the Word document and return the annotated file."),
+        ("writer", "Authorized check. Please proofread the Word document and return the annotated file."),
     ):
         reply = subprocess.run(
             [node, cli, "agent", "--agent", agent, "--session-key", "docwen-proofread-smoke",
@@ -449,16 +453,21 @@ def observe_conversations(node, cli, work, env, observed, source, output):
         )
         assert reply.returncode == 0, reply.stderr[-1500:]
         assert "falling back to embedded" not in reply.stderr.lower(), reply.stderr[-1500:]
-        if agent == "reader":
+        if agent == "main":
+            assert "The full profile exposes the document write tools." in reply.stdout
+            assert not output.exists()
+        elif agent == "reader":
             assert "Document writes are unavailable." in reply.stdout
             assert not output.exists(), "read-only agent produced a write"
         else:
             copies = list(output.glob("*.docx"))
             assert len(copies) == 1 and str(copies[0]) in reply.stdout
             assert_proofread_copy(copies[0])
-    assert observed == {"readOnly", "annotatedCopy"}, observed
+    assert observed == {"fullProfile", "readOnly", "annotatedCopy"}, observed
     assert source.read_bytes() == original
-    return {"provider": "deterministic loopback", "readOnly": True, "annotatedCopy": True, "sourceUnchanged": True}
+    return {"provider": "deterministic loopback", "profile": "full", "fullProfileExposesWrites": True,
+            "readOnly": True, "authorizedWriteTool": "docwen_validate_docx", "annotatedCopy": True,
+            "sourceUnchanged": True}
 
 
 def verify(candidate, core, core_version, *, source_integration=False, evidence_dir=None, source_core=None):
@@ -517,6 +526,8 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
                     "main": {"workspace": str(work)},
                     "reader": {"workspace": str(root / "reader"),
                                "tools": {"deny": sorted(write_tools)}},
+                    "writer": {"workspace": str(root / "writer"),
+                               "tools": {"deny": sorted(write_tools - {"docwen_validate_docx"})}},
                 },
             },
             "models": {"providers": {"docwen-smoke": {
@@ -527,7 +538,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
             "plugins": {"allow": ["docwen"], "entries": {"docwen": {"enabled": True, "config": {
                 "binaryPath": str(core), "language": "en_US", "readTimeoutMs": 30000, "writeTimeoutMs": 120000,
             }}}},
-            "tools": {"toolSearch": False, "allow": sorted(plugin_tools)},
+            "tools": {"profile": "full", "toolSearch": False, "alsoAllow": sorted(set(plugin_tools) - write_tools)},
         }), encoding="utf-8")
         env = {
             "PATH": os.environ["PATH"],

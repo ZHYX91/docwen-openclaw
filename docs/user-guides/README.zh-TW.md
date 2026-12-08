@@ -14,8 +14,6 @@
 - 檢查 Markdown 中的問題，不更動原始檔案。
 - 轉換文件、合併或分割 PDF，以及合併試算表或圖片。
 
-會寫入或修改檔案的工具**預設停用**。由你決定 OpenClaw 可以使用哪些工具，以及結果儲存在哪裡。
-
 ## 快速開始
 
 1. **另外安裝 DocWen。** 在執行 Gateway 的 Windows x64 或 Ubuntu 24.04 x64 電腦上，安裝相容的 [DocWen 版本](https://github.com/ZHYX91/docwen/releases)（0.24.2 或更新版本）。找到 Windows 上 `DocWenCLI.exe` 或 Linux 上 `DocWenCLI` 的完整絕對路徑。安裝此外掛**不會同時安裝 DocWen**。
@@ -27,17 +25,11 @@
 
    互動安裝時，OpenClaw 會請你檢視外掛能做什麼。
 
-3. **設定 DocWen 的位置。** 參考 [`openclaw-config.example.json5`](../../openclaw-config.example.json5)，把 `plugins.entries.docwen.config.binaryPath` 設為執行 Gateway 的電腦上已安裝的 DocWenCLI 的絕對路徑，再將下面四個唯讀工具加到 Gateway 設定中。
+3. **設定 DocWen 的位置。** 將 `plugins.entries.docwen.config.binaryPath` 設為 Gateway 電腦上已安裝的 DocWenCLI 的絕對路徑。
 
-   ```json5
-   tools: {
-     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
-   }
-   ```
+   OpenClaw 使用 `full` 設定時，啟用外掛就可能開放寫入工具。若要以唯讀方式使用，請將[設定範例](../../openclaw-config.example.json5)中的寫入工具名稱加入 `tools.deny`，並保留原有項目。若找不到 `docwen_info`，請參閱[工具權限設定（英文）](../technical-details.md#tool-access)。
 
-   如果已經設定 `tools.allow`，請把這四個工具加到原有清單，保留既有規則，因為同一層設定只能使用 `allow` 和 `alsoAllow` 其中一個。
-
-   日後需要轉換檔案時，將對應的寫入工具（例如 `"docwen_convert"`）加入清單。允許 `"docwen"` 會啟用整個工具群組，包括所有寫入工具。
+   若要開放單一寫入工具（例如 `docwen_convert`），請從該代理程式適用的拒絕清單移除該項目。如果現有規則還需要明確允許，請將工具名稱加入適用的 `allow` 或 `alsoAllow` 清單。同一層設定只能使用其中一個。
 
 4. **先檢查連線，不更動檔案。** 請 OpenClaw 執行 `docwen_info`，確認 DocWen 已就緒。接著可以用 `docwen_inspect` 檢查檔案，用 `docwen_resources` 尋找格式或範本，或用 `docwen_validate_markdown` 檢查 Markdown。需要轉換檔案時，再啟用對應工具並選擇輸出資料夾。
 
@@ -49,25 +41,25 @@
 
 ## 運作方式
 
-OpenClaw 呼叫本機的 DocWen 執行檔。檢查檔案不會更動原始檔案；轉換或合併檔案需要另外啟用寫入工具，並選擇輸出資料夾。外掛會在儲存前驗證結果；無法確認寫入是否成功時，不會自動重試。
+OpenClaw 呼叫本機的 DocWen 執行檔。檢查檔案時會保留原始檔案。轉換或合併檔案時，請選擇輸出資料夾。外掛會在儲存前驗證結果，且不會自動重試結果不明的寫入。
 
 路徑必須指向**執行 Gateway 的電腦**上的檔案，不能使用另一台連線至 OpenClaw 的裝置上的路徑。詳細的輸入規則、取消處理和復原狀態，請見[技術與安全說明（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md)。
 
 ## 工具
 
-| 工具                          | 用途                                     | 權限       |
-| ----------------------------- | ---------------------------------------- | ---------- |
-| `docwen_info`                 | 檢查 DocWen 安裝情況和可用功能           | 唯讀       |
-| `docwen_inspect`              | 辨識檔案格式和可用操作                   | 唯讀       |
-| `docwen_resources`            | 瀏覽格式、範本和編號方案                 | 唯讀       |
-| `docwen_validate_markdown`    | 檢查 Markdown 並依規則統計問題           | 唯讀       |
-| `docwen_convert`              | 將檔案轉換為指定格式                     | 需另外啟用 |
-| `docwen_validate_docx`        | 校對現有 DOCX，儲存附批註的副本          | 需另外啟用 |
-| `docwen_number_markdown`      | 加入或移除 Markdown 標題編號             | 需另外啟用 |
-| `docwen_merge_pdfs`           | 依指定順序合併 PDF                       | 需另外啟用 |
-| `docwen_split_pdf`            | 將選取的頁面與剩餘頁面分別儲存為兩個 PDF | 需另外啟用 |
-| `docwen_merge_tables`         | 合併試算表                               | 需另外啟用 |
-| `docwen_merge_images_to_tiff` | 將圖片合併為一個 TIFF 檔案               | 需另外啟用 |
+| 工具                          | 用途                                     | 檔案操作 |
+| ----------------------------- | ---------------------------------------- | -------- |
+| `docwen_info`                 | 檢查 DocWen 安裝情況和可用功能           | 唯讀     |
+| `docwen_inspect`              | 辨識檔案格式和可用操作                   | 唯讀     |
+| `docwen_resources`            | 瀏覽格式、範本和編號方案                 | 唯讀     |
+| `docwen_validate_markdown`    | 檢查 Markdown 並依規則統計問題           | 唯讀     |
+| `docwen_convert`              | 將檔案轉換為指定格式                     | 寫入結果 |
+| `docwen_validate_docx`        | 校對現有 DOCX，儲存附批註的副本          | 寫入結果 |
+| `docwen_number_markdown`      | 加入或移除 Markdown 標題編號             | 寫入結果 |
+| `docwen_merge_pdfs`           | 依指定順序合併 PDF                       | 寫入結果 |
+| `docwen_split_pdf`            | 將選取的頁面與剩餘頁面分別儲存為兩個 PDF | 寫入結果 |
+| `docwen_merge_tables`         | 合併試算表                               | 寫入結果 |
+| `docwen_merge_images_to_tiff` | 將圖片合併為一個 TIFF 檔案               | 寫入結果 |
 
 需要為現有 Word 檔案加入校對批註時，允許 `docwen_validate_docx` 並選擇獨立的 `outputDir`。原檔保持不變，`output.preferred_artifact` 指向附批註的副本。Markdown → DOCX 匯出可透過 `docwen_convert.proofread` 傳入 `enableSymbolPairing`、`enableSymbolCorrection`、`enableTyposRule` 和 `enableSensitiveWord`；未傳入的規則使用已安裝 DocWen 的預設值。此時只校對產生的 Word 文件。先執行 `docwen_info`：若未提供 `validate.docx` 或所選轉換的 `proofread` 選項，請更新 DocWen 後再使用。這些選項不適用於試算表匯出。
 

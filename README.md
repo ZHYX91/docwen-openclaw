@@ -14,8 +14,6 @@ Install **DocWen 0.24.2 or later** separately before using this plugin. [Downloa
 - Check Markdown for problems without editing the original.
 - Convert documents, merge or split PDFs, and combine spreadsheets or images.
 
-File-changing tools are **off by default**. You choose which ones OpenClaw may use, and where results are saved.
-
 ## Quick start
 
 1. **Install DocWen separately.** On the Windows x64 or Ubuntu 24.04 x64 computer running your Gateway, install a compatible [DocWen release](https://github.com/ZHYX91/docwen/releases) (0.24.2 or later). Find the full absolute path to `DocWenCLI.exe` on Windows or `DocWenCLI` on Linux. Installing this plugin does **not** install DocWen.
@@ -27,17 +25,11 @@ File-changing tools are **off by default**. You choose which ones OpenClaw may u
 
    In an interactive installation, OpenClaw asks you to review the plugin’s capabilities.
 
-3. **Point the plugin to DocWen.** Use [`openclaw-config.example.json5`](openclaw-config.example.json5) as a starting point. Set `plugins.entries.docwen.config.binaryPath` to the absolute path of the installed DocWenCLI on your Gateway computer. Add these four read-only DocWen tools to your Gateway configuration.
+3. **Point the plugin to DocWen.** Set `plugins.entries.docwen.config.binaryPath` to the absolute path of the installed DocWenCLI on your Gateway computer.
 
-   ```json5
-   tools: {
-     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
-   }
-   ```
+   OpenClaw's `full` profile can make the write tools available as soon as the plugin is enabled. For read-only use, add the write-tool names from the [example configuration](openclaw-config.example.json5) to `tools.deny` and keep the entries already there. If `docwen_info` is missing, see [tool access settings](docs/technical-details.md#tool-access).
 
-   If `tools.allow` already exists, append these four tools to that list to preserve your current policy, since OpenClaw accepts only one of `allow` and `alsoAllow` at the same scope.
-
-   To authorize conversion later, add the specific write tool, such as `"docwen_convert"`, to that list. Allowing `"docwen"` enables the entire group, including all write tools.
+   To enable a single write tool such as `docwen_convert`, remove its entry from the deny list that applies to the agent. If your policy also requires an allow entry, add the tool by name to the applicable `allow` or `alsoAllow` list. Use only one of those two keys per scope.
 
 4. **Test the connection without changing files.** Ask OpenClaw to run `docwen_info` to check that DocWen is ready. Then use `docwen_inspect` to check a file, `docwen_resources` to find a format or template, or `docwen_validate_markdown` to check Markdown. When you want to convert a file, allow the relevant tool and choose its output folder.
 
@@ -57,25 +49,25 @@ To disable the plugin, run `openclaw plugins disable docwen`. Its output files s
 
 ## How it works
 
-OpenClaw calls the local DocWen executable. Checking a file does not change it; converting or merging files requires a separate write-tool permission and an output folder that you choose. The plugin validates results before saving them and does not automatically repeat an uncertain write.
+OpenClaw calls the local DocWen executable. Checking a file leaves it intact. Converting or merging files requires an output folder that you choose. The plugin validates results before saving them and does not automatically repeat an uncertain write.
 
 Paths must refer to files on the **Gateway computer**, not another device connected to OpenClaw. See the [technical and safety details](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md) for the exact input rules, cancellation behavior, and recovery states.
 
 ## Tools
 
-| Tool                          | What it does                                         | Permission       |
-| ----------------------------- | ---------------------------------------------------- | ---------------- |
-| `docwen_info`                 | Check the DocWen installation and available features | Read-only        |
-| `docwen_inspect`              | Identify a file's format and available actions       | Read-only        |
-| `docwen_resources`            | Browse formats, templates, and numbering schemes     | Read-only        |
-| `docwen_validate_markdown`    | Check Markdown and count findings by rule            | Read-only        |
-| `docwen_convert`              | Convert files into the chosen format                 | Allow separately |
-| `docwen_validate_docx`        | Check an existing DOCX and save a copy with comments | Allow separately |
-| `docwen_number_markdown`      | Add or remove Markdown heading numbers               | Allow separately |
-| `docwen_merge_pdfs`           | Combine PDFs in the given order                      | Allow separately |
-| `docwen_split_pdf`            | Save selected and remaining PDF pages as two files   | Allow separately |
-| `docwen_merge_tables`         | Combine spreadsheets                                 | Allow separately |
-| `docwen_merge_images_to_tiff` | Combine images into a TIFF                           | Allow separately |
+| Tool                          | What it does                                         | File access   |
+| ----------------------------- | ---------------------------------------------------- | ------------- |
+| `docwen_info`                 | Check the DocWen installation and available features | Read-only     |
+| `docwen_inspect`              | Identify a file's format and available actions       | Read-only     |
+| `docwen_resources`            | Browse formats, templates, and numbering schemes     | Read-only     |
+| `docwen_validate_markdown`    | Check Markdown and count findings by rule            | Read-only     |
+| `docwen_convert`              | Convert files into the chosen format                 | Writes output |
+| `docwen_validate_docx`        | Check an existing DOCX and save a copy with comments | Writes output |
+| `docwen_number_markdown`      | Add or remove Markdown heading numbers               | Writes output |
+| `docwen_merge_pdfs`           | Combine PDFs in the given order                      | Writes output |
+| `docwen_split_pdf`            | Save selected and remaining PDF pages as two files   | Writes output |
+| `docwen_merge_tables`         | Combine spreadsheets                                 | Writes output |
+| `docwen_merge_images_to_tiff` | Combine images into a TIFF                           | Writes output |
 
 To add comments to an existing Word file, allow `docwen_validate_docx` and choose a separate `outputDir`. It preserves the source and returns the annotated copy in `output.preferred_artifact`. For Markdown → DOCX, the optional `docwen_convert.proofread` object accepts `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule`, and `enableSensitiveWord`; omitted rules use the installed defaults. Only the generated Word document is checked. Run `docwen_info` first: if `validate.docx` or the selected conversion’s `proofread` option is unavailable, update DocWen before using it. These options do not apply to spreadsheet exports.
 

@@ -14,8 +14,6 @@ Installieren Sie **DocWen 0.24.2 oder neuer** separat, bevor Sie dieses Plugin v
 - Markdown auf Probleme prüfen, ohne das Original zu ändern.
 - Dokumente konvertieren, PDFs zusammenführen oder aufteilen sowie Tabellen oder Bilder zusammenführen.
 
-Werkzeuge, die Dateien erstellen oder ändern, sind **standardmäßig deaktiviert**. Sie entscheiden, welche davon OpenClaw verwenden darf und wo die Ergebnisse gespeichert werden.
-
 ## Schnellstart
 
 1. **DocWen separat installieren.** Installieren Sie auf dem Computer mit Windows x64 oder Ubuntu 24.04 x64, auf dem Ihr Gateway läuft, eine kompatible [DocWen-Version](https://github.com/ZHYX91/docwen/releases) (0.24.2 oder neuer). Ermitteln Sie den vollständigen absoluten Pfad zu `DocWenCLI.exe` unter Windows oder `DocWenCLI` unter Linux. Die Installation dieses Plugins installiert DocWen **nicht** mit.
@@ -27,17 +25,11 @@ Werkzeuge, die Dateien erstellen oder ändern, sind **standardmäßig deaktivier
 
    Bei einer interaktiven Installation bittet OpenClaw Sie, die Funktionen des Plugins zu prüfen.
 
-3. **Den Pfad zu DocWen eintragen.** Verwenden Sie [`openclaw-config.example.json5`](../../openclaw-config.example.json5) als Vorlage. Setzen Sie `plugins.entries.docwen.config.binaryPath` auf den absoluten Pfad zur installierten DocWenCLI-Datei auf dem Gateway-Computer. Ergänzen Sie die Gateway-Konfiguration um diese vier lesenden DocWen-Werkzeuge.
+3. **Den Pfad zu DocWen eintragen.** Setzen Sie `plugins.entries.docwen.config.binaryPath` auf den absoluten Pfad zur installierten DocWenCLI-Datei auf dem Gateway-Computer.
 
-   ```json5
-   tools: {
-     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
-   }
-   ```
+   Mit dem OpenClaw-Profil `full` können die schreibenden Werkzeuge schon nach dem Aktivieren des Plugins verfügbar sein. Für reinen Lesezugriff ergänzen Sie die Namen der schreibenden Werkzeuge aus der [Beispielkonfiguration](../../openclaw-config.example.json5) in `tools.deny` und behalten die vorhandenen Einträge bei. Falls `docwen_info` nicht verfügbar ist, siehe [Werkzeugzugriff (Englisch)](../technical-details.md#tool-access).
 
-   Wenn `tools.allow` bereits gesetzt ist, ergänzen Sie die vier Werkzeuge in dieser Liste, damit Ihre bisherigen Regeln bestehen bleiben, denn OpenClaw erlaubt pro Geltungsbereich nur einen der Schlüssel `allow` und `alsoAllow`.
-
-   Um später Konvertierungen zu erlauben, ergänzen Sie das entsprechende schreibende Werkzeug, zum Beispiel `"docwen_convert"`, in dieser Liste. Der Eintrag `"docwen"` erlaubt die gesamte Gruppe, einschließlich aller schreibenden Werkzeuge.
+   Wenn Sie ein einzelnes schreibendes Werkzeug wie `docwen_convert` freigeben möchten, entfernen Sie seinen Eintrag aus der für den Agenten geltenden Sperrliste. Falls Ihre Richtlinie außerdem eine Freigabe verlangt, ergänzen Sie den Namen in der geltenden Liste `allow` oder `alsoAllow`. Verwenden Sie je Geltungsbereich nur einen dieser Schlüssel.
 
 4. **Die Verbindung prüfen, ohne Dateien zu ändern.** Bitten Sie OpenClaw, mit `docwen_info` zu prüfen, ob DocWen bereit ist. Prüfen Sie anschließend mit `docwen_inspect` eine Datei, suchen Sie mit `docwen_resources` ein Format oder eine Vorlage oder prüfen Sie mit `docwen_validate_markdown` Markdown. Wenn Sie eine Datei konvertieren möchten, erlauben Sie das entsprechende Werkzeug und wählen Sie den Ausgabeordner.
 
@@ -49,25 +41,25 @@ Wenn das Plugin unter Linux meldet, dass das Dateisystem des Ausgabeordners nich
 
 ## So funktioniert es
 
-OpenClaw ruft das lokal installierte DocWen-Programm auf. Das Prüfen einer Datei verändert sie nicht. Zum Konvertieren oder Zusammenführen müssen Sie das jeweilige schreibende Werkzeug gesondert erlauben und einen Ausgabeordner wählen. Das Plugin prüft die Ergebnisse vor dem Speichern und wiederholt einen Schreibvorgang mit ungewissem Ausgang nicht automatisch.
+OpenClaw ruft das lokal installierte DocWen-Programm auf. Das Prüfen einer Datei lässt sie unverändert. Zum Konvertieren oder Zusammenführen wählen Sie einen Ausgabeordner. Das Plugin prüft die Ergebnisse vor dem Speichern und wiederholt einen Schreibvorgang mit ungewissem Ausgang nicht automatisch.
 
 Pfade müssen auf Dateien auf dem **Gateway-Computer** verweisen, nicht auf einem anderen mit OpenClaw verbundenen Gerät. Die genauen Regeln für Eingaben, das Verhalten beim Abbrechen und die möglichen Zustände bei der Wiederherstellung sind in den [technischen Details und Sicherheitshinweisen (Englisch)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md) beschrieben.
 
 ## Werkzeuge
 
-| Werkzeug                      | Funktion                                                           | Berechtigung       |
-| ----------------------------- | ------------------------------------------------------------------ | ------------------ |
-| `docwen_info`                 | DocWen-Installation und verfügbare Funktionen prüfen               | Nur lesen          |
-| `docwen_inspect`              | Dateiformat und verfügbare Aktionen ermitteln                      | Nur lesen          |
-| `docwen_resources`            | Formate, Vorlagen und Nummerierungsschemata durchsuchen            | Nur lesen          |
-| `docwen_validate_markdown`    | Markdown prüfen und Befunde je Regel zählen                        | Nur lesen          |
-| `docwen_convert`              | Dateien in das gewählte Format konvertieren                        | Gesondert erlauben |
-| `docwen_validate_docx`        | Vorhandene DOCX prüfen und eine Kopie mit Kommentaren speichern    | Gesondert erlauben |
-| `docwen_number_markdown`      | Nummern zu Markdown-Überschriften hinzufügen oder daraus entfernen | Gesondert erlauben |
-| `docwen_merge_pdfs`           | PDFs in der angegebenen Reihenfolge zusammenführen                 | Gesondert erlauben |
-| `docwen_split_pdf`            | Ausgewählte und übrige PDF-Seiten in zwei Dateien speichern        | Gesondert erlauben |
-| `docwen_merge_tables`         | Tabellen zusammenführen                                            | Gesondert erlauben |
-| `docwen_merge_images_to_tiff` | Bilder zu einer TIFF-Datei zusammenführen                          | Gesondert erlauben |
+| Werkzeug                      | Funktion                                                           | Dateizugriff        |
+| ----------------------------- | ------------------------------------------------------------------ | ------------------- |
+| `docwen_info`                 | DocWen-Installation und verfügbare Funktionen prüfen               | Nur lesen           |
+| `docwen_inspect`              | Dateiformat und verfügbare Aktionen ermitteln                      | Nur lesen           |
+| `docwen_resources`            | Formate, Vorlagen und Nummerierungsschemata durchsuchen            | Nur lesen           |
+| `docwen_validate_markdown`    | Markdown prüfen und Befunde je Regel zählen                        | Nur lesen           |
+| `docwen_convert`              | Dateien in das gewählte Format konvertieren                        | Schreibt Ergebnisse |
+| `docwen_validate_docx`        | Vorhandene DOCX prüfen und eine Kopie mit Kommentaren speichern    | Schreibt Ergebnisse |
+| `docwen_number_markdown`      | Nummern zu Markdown-Überschriften hinzufügen oder daraus entfernen | Schreibt Ergebnisse |
+| `docwen_merge_pdfs`           | PDFs in der angegebenen Reihenfolge zusammenführen                 | Schreibt Ergebnisse |
+| `docwen_split_pdf`            | Ausgewählte und übrige PDF-Seiten in zwei Dateien speichern        | Schreibt Ergebnisse |
+| `docwen_merge_tables`         | Tabellen zusammenführen                                            | Schreibt Ergebnisse |
+| `docwen_merge_images_to_tiff` | Bilder zu einer TIFF-Datei zusammenführen                          | Schreibt Ergebnisse |
 
 Für Korrekturhinweise in einer vorhandenen Word-Datei erlauben Sie `docwen_validate_docx` und wählen einen separaten `outputDir`. Das Original bleibt erhalten; `output.preferred_artifact` verweist auf die kommentierte Kopie. Bei Markdown → DOCX nimmt das optionale Objekt `docwen_convert.proofread` die Werte `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule` und `enableSensitiveWord` an. Ausgelassene Regeln verwenden die installierten Standardwerte. Geprüft wird nur das erzeugte Word-Dokument. Rufen Sie zuerst `docwen_info` auf: Fehlt `validate.docx` oder die Option `proofread` der gewählten Konvertierung, aktualisieren Sie DocWen vor der Verwendung. Diese Optionen gelten nicht für Tabellenexporte.
 

@@ -14,8 +14,6 @@ Trước khi sử dụng plugin này, hãy cài riêng **DocWen 0.24.2 trở lê
 - Kiểm tra lỗi trong Markdown mà không sửa tệp gốc.
 - Chuyển đổi tài liệu, gộp hoặc tách PDF, gộp bảng tính hoặc hình ảnh.
 
-Các công cụ ghi hoặc thay đổi tệp **mặc định bị tắt**. Bạn tự chọn những công cụ OpenClaw được phép dùng và nơi lưu kết quả.
-
 ## Bắt đầu nhanh
 
 1. **Cài DocWen riêng.** Trên máy tính Windows x64 hoặc Ubuntu 24.04 x64 đang chạy Gateway, hãy cài một [bản phát hành DocWen](https://github.com/ZHYX91/docwen/releases) tương thích (0.24.2 trở lên). Xác định đường dẫn tuyệt đối đầy đủ đến `DocWenCLI.exe` trên Windows hoặc `DocWenCLI` trên Linux. DocWen **không được cài kèm** plugin này.
@@ -27,17 +25,11 @@ Các công cụ ghi hoặc thay đổi tệp **mặc định bị tắt**. Bạn
 
    Khi cài đặt tương tác, OpenClaw sẽ yêu cầu bạn xem lại các khả năng của plugin.
 
-3. **Chỉ cho plugin biết vị trí DocWen.** Dùng [`openclaw-config.example.json5`](../../openclaw-config.example.json5) làm mẫu. Đặt `plugins.entries.docwen.config.binaryPath` thành đường dẫn tuyệt đối tới tệp thực thi DocWenCLI đã cài trên máy chạy Gateway. Thêm bốn công cụ chỉ đọc DocWen sau vào cấu hình Gateway.
+3. **Chỉ cho plugin biết vị trí DocWen.** Đặt `plugins.entries.docwen.config.binaryPath` thành đường dẫn tuyệt đối tới tệp thực thi DocWenCLI đã cài trên máy chạy Gateway.
 
-   ```json5
-   tools: {
-     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
-   }
-   ```
+   Với hồ sơ `full` của OpenClaw, các công cụ ghi có thể dùng được ngay khi bật plugin. Để dùng DocWen ở chế độ chỉ đọc, hãy thêm tên các công cụ ghi trong [cấu hình mẫu](../../openclaw-config.example.json5) vào `tools.deny` và giữ lại các mục hiện có. Nếu không thấy `docwen_info`, hãy xem [cài đặt quyền truy cập công cụ (tiếng Anh)](../technical-details.md#tool-access).
 
-   Nếu đã có danh sách `tools.allow`, hãy thêm bốn công cụ này vào danh sách đó để giữ nguyên các quy tắc hiện tại, vì OpenClaw chỉ chấp nhận một trong hai khóa `allow` và `alsoAllow` ở cùng phạm vi cấu hình.
-
-   Khi muốn cho phép chuyển đổi, hãy thêm riêng công cụ ghi cần dùng, chẳng hạn `"docwen_convert"`, vào danh sách đó. Cho phép `"docwen"` sẽ bật cả nhóm, bao gồm mọi công cụ ghi.
+   Để bật một công cụ ghi cụ thể như `docwen_convert`, hãy bỏ mục tương ứng khỏi danh sách chặn áp dụng cho tác nhân. Nếu chính sách còn yêu cầu cấp quyền rõ ràng, hãy thêm tên công cụ vào danh sách `allow` hoặc `alsoAllow` áp dụng. Chỉ dùng một trong hai khóa trong cùng phạm vi cấu hình.
 
 4. **Kiểm tra kết nối mà không thay đổi tệp.** Yêu cầu OpenClaw chạy `docwen_info` để kiểm tra DocWen đã sẵn sàng chưa. Sau đó dùng `docwen_inspect` để kiểm tra một tệp, `docwen_resources` để tìm định dạng hoặc mẫu, hoặc `docwen_validate_markdown` để kiểm tra Markdown. Khi cần chuyển đổi tệp, hãy cho phép công cụ tương ứng và chọn thư mục đầu ra.
 
@@ -49,25 +41,25 @@ Trên Linux, nếu plugin báo không hỗ trợ hệ thống tệp ở nơi lư
 
 ## Cách hoạt động
 
-OpenClaw gọi tệp thực thi DocWen trên máy. Việc kiểm tra tệp không làm thay đổi tệp đó; muốn chuyển đổi hoặc gộp tệp, bạn cần cho phép riêng công cụ ghi và chọn thư mục đầu ra. Plugin kiểm tra kết quả trước khi lưu và không tự động lặp lại thao tác ghi khi chưa rõ kết quả.
+OpenClaw gọi tệp thực thi DocWen trên máy. Việc kiểm tra giữ nguyên tệp gốc. Khi chuyển đổi hoặc gộp tệp, hãy chọn thư mục đầu ra. Plugin kiểm tra kết quả trước khi lưu và không tự động lặp lại thao tác ghi khi chưa rõ kết quả.
 
 Đường dẫn phải trỏ đến tệp trên **máy tính chạy Gateway**, không phải một thiết bị khác đang kết nối với OpenClaw. Xem [chi tiết kỹ thuật và an toàn (tiếng Anh)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md) để biết chính xác các quy tắc đầu vào, cách xử lý khi hủy và các trạng thái khôi phục.
 
 ## Công cụ
 
-| Công cụ                       | Chức năng                                                    | Quyền              |
-| ----------------------------- | ------------------------------------------------------------ | ------------------ |
-| `docwen_info`                 | Kiểm tra bản cài DocWen và các tính năng có thể dùng         | Chỉ đọc            |
-| `docwen_inspect`              | Xác định định dạng tệp và các thao tác có thể thực hiện      | Chỉ đọc            |
-| `docwen_resources`            | Tra cứu định dạng, mẫu và kiểu đánh số                       | Chỉ đọc            |
-| `docwen_validate_markdown`    | Kiểm tra Markdown và đếm lỗi theo quy tắc                    | Chỉ đọc            |
-| `docwen_convert`              | Chuyển đổi tệp sang định dạng đã chọn                        | Cần cho phép riêng |
-| `docwen_validate_docx`        | Kiểm tra DOCX hiện có và lưu bản sao có chú thích            | Cần cho phép riêng |
-| `docwen_number_markdown`      | Thêm hoặc xóa số thứ tự của tiêu đề Markdown                 | Cần cho phép riêng |
-| `docwen_merge_pdfs`           | Gộp các tệp PDF theo thứ tự được chỉ định                    | Cần cho phép riêng |
-| `docwen_split_pdf`            | Lưu các trang đã chọn và các trang còn lại thành hai tệp PDF | Cần cho phép riêng |
-| `docwen_merge_tables`         | Gộp bảng tính                                                | Cần cho phép riêng |
-| `docwen_merge_images_to_tiff` | Gộp hình ảnh thành một tệp TIFF                              | Cần cho phép riêng |
+| Công cụ                       | Chức năng                                                    | Truy cập tệp |
+| ----------------------------- | ------------------------------------------------------------ | ------------ |
+| `docwen_info`                 | Kiểm tra bản cài DocWen và các tính năng có thể dùng         | Chỉ đọc      |
+| `docwen_inspect`              | Xác định định dạng tệp và các thao tác có thể thực hiện      | Chỉ đọc      |
+| `docwen_resources`            | Tra cứu định dạng, mẫu và kiểu đánh số                       | Chỉ đọc      |
+| `docwen_validate_markdown`    | Kiểm tra Markdown và đếm lỗi theo quy tắc                    | Chỉ đọc      |
+| `docwen_convert`              | Chuyển đổi tệp sang định dạng đã chọn                        | Ghi kết quả  |
+| `docwen_validate_docx`        | Kiểm tra DOCX hiện có và lưu bản sao có chú thích            | Ghi kết quả  |
+| `docwen_number_markdown`      | Thêm hoặc xóa số thứ tự của tiêu đề Markdown                 | Ghi kết quả  |
+| `docwen_merge_pdfs`           | Gộp các tệp PDF theo thứ tự được chỉ định                    | Ghi kết quả  |
+| `docwen_split_pdf`            | Lưu các trang đã chọn và các trang còn lại thành hai tệp PDF | Ghi kết quả  |
+| `docwen_merge_tables`         | Gộp bảng tính                                                | Ghi kết quả  |
+| `docwen_merge_images_to_tiff` | Gộp hình ảnh thành một tệp TIFF                              | Ghi kết quả  |
 
 Để thêm chú thích hiệu đính vào tệp Word hiện có, cho phép `docwen_validate_docx` và chọn `outputDir` riêng. Tệp gốc được giữ nguyên; `output.preferred_artifact` trỏ tới bản sao có chú thích. Với Markdown → DOCX, đối tượng tùy chọn `docwen_convert.proofread` nhận `enableSymbolPairing`, `enableSymbolCorrection`, `enableTyposRule` và `enableSensitiveWord`. Quy tắc bị bỏ qua dùng mặc định của DocWen đã cài; chỉ tài liệu Word được tạo mới được kiểm tra. Chạy `docwen_info` trước: nếu thiếu `validate.docx` hoặc tùy chọn `proofread` của phép chuyển đổi đã chọn, hãy cập nhật DocWen trước khi dùng. Các tùy chọn này không áp dụng cho xuất bảng tính.
 

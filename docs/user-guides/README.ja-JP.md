@@ -14,8 +14,6 @@ OpenClaw から DocWen を使って、文書のチェック、ファイルの変
 - 元のファイルを変更せずに Markdown の問題をチェックする。
 - 文書を変換する、PDF を結合・分割する、スプレッドシートや画像をまとめる。
 
-ファイルに書き込むツールは、**初期状態では無効**です。OpenClaw に使用を許可するツールと、結果の保存先を自分で指定します。
-
 ## はじめに
 
 1. **DocWen を別途インストールします。** Gateway が動作する Windows x64 または Ubuntu 24.04 x64 のコンピューターに、対応する [DocWen リリース](https://github.com/ZHYX91/docwen/releases)（0.24.2 以降）をインストールしてください。Windows では `DocWenCLI.exe`、Linux では `DocWenCLI` の絶対パスを確認します。このプラグインをインストールしても、DocWen は**インストールされません**。
@@ -27,17 +25,11 @@ OpenClaw から DocWen を使って、文書のチェック、ファイルの変
 
    対話形式でインストールすると、OpenClaw によるプラグインの機能確認が表示されます。
 
-3. **DocWen の場所を指定します。** [`openclaw-config.example.json5`](../../openclaw-config.example.json5) を参考にしてください。`plugins.entries.docwen.config.binaryPath` に、Gateway が動作するコンピューターにインストールした DocWenCLI の絶対パスを指定します。次の読み取り専用 DocWen ツール 4 つを Gateway の設定に追加します。
+3. **DocWen の場所を指定します。** `plugins.entries.docwen.config.binaryPath` に、Gateway が動作するコンピューターにインストールした DocWenCLI の絶対パスを指定します。
 
-   ```json5
-   tools: {
-     alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
-   }
-   ```
+   OpenClaw の `full` プロファイルでは、プラグインを有効にすると書き込みツールも利用できる場合があります。読み取り専用にするには、[設定例](../../openclaw-config.example.json5)の書き込みツール名を `tools.deny` に追加し、既存の項目も残してください。`docwen_info` が見つからない場合は、[ツールのアクセス設定（英語）](../technical-details.md#tool-access)を参照してください。
 
-   同じ設定範囲で使えるのは `allow` と `alsoAllow` のどちらか一方なので、`tools.allow` がすでに設定されている場合は、そのリストにこの 4 つを追加して既存のルールを維持してください。
-
-   後から変換を許可する場合は、`"docwen_convert"` など、使いたい書き込みツールを個別にこのリストへ追加します。`"docwen"` を許可すると、すべての書き込みツールを含むグループ全体が有効になります。
+   `docwen_convert` などの書き込みツールを一つだけ有効にするには、エージェントに適用される拒否リストからその項目を削除します。明示的な許可も必要な場合は、該当する `allow` または `alsoAllow` リストにツール名を追加してください。同じ設定範囲ではどちらか一方のキーを使用します。
 
 4. **ファイルを変更せずに接続を確認します。** OpenClaw に `docwen_info` の実行を依頼し、DocWen が使える状態か確認してください。次に、`docwen_inspect` でファイルを調べる、`docwen_resources` で形式やテンプレートを探す、`docwen_validate_markdown` で Markdown をチェックするといった操作を試せます。ファイルを変換するときは、必要なツールを許可して出力フォルダーを選びます。
 
@@ -49,25 +41,25 @@ Linux で出力先のファイルシステムが未対応と表示された場�
 
 ## 仕組み
 
-OpenClaw はローカルの DocWen 実行ファイルを呼び出します。ファイルのチェックでは元のファイルを変更しません。変換や結合には、書き込みツールを個別に許可し、出力フォルダーを指定する必要があります。プラグインは結果を検証してから保存し、結果を確認できなかった書き込みを自動で繰り返すことはありません。
+OpenClaw はローカルの DocWen 実行ファイルを呼び出します。ファイルをチェックしても元のファイルは変わりません。変換や結合では出力フォルダーを指定します。プラグインは結果を検証してから保存し、結果を確認できなかった書き込みを自動で繰り返すことはありません。
 
 パスには、OpenClaw に接続している別の端末ではなく、**Gateway が動作するコンピューター**上のファイルを指定してください。入力値の詳しいルール、キャンセル時の動作、復旧時の状態については、[技術仕様と安全性の詳細（英語）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md)を参照してください。
 
 ## ツール
 
-| ツール                        | 機能                                             | 権限             |
-| ----------------------------- | ------------------------------------------------ | ---------------- |
-| `docwen_info`                 | DocWen のインストール状態と利用できる機能を確認  | 読み取り専用     |
-| `docwen_inspect`              | ファイル形式と利用できる操作を確認               | 読み取り専用     |
-| `docwen_resources`            | 形式、テンプレート、番号付け方式を参照           | 読み取り専用     |
-| `docwen_validate_markdown`    | Markdown を校正し、ルールごとの指摘件数を表示    | 読み取り専用     |
-| `docwen_convert`              | ファイルを指定した形式に変換                     | 個別の許可が必要 |
-| `docwen_validate_docx`        | 既存の DOCX を校正し、コメント付きのコピーを保存 | 個別の許可が必要 |
-| `docwen_number_markdown`      | Markdown の見出し番号を追加・削除                | 個別の許可が必要 |
-| `docwen_merge_pdfs`           | 指定した順序で PDF を結合                        | 個別の許可が必要 |
-| `docwen_split_pdf`            | 選択したページと残りのページを別々の PDF に保存  | 個別の許可が必要 |
-| `docwen_merge_tables`         | スプレッドシートを結合                           | 個別の許可が必要 |
-| `docwen_merge_images_to_tiff` | 複数の画像を 1 つの TIFF に結合                  | 個別の許可が必要 |
+| ツール                        | 機能                                             | ファイル操作   |
+| ----------------------------- | ------------------------------------------------ | -------------- |
+| `docwen_info`                 | DocWen のインストール状態と利用できる機能を確認  | 読み取り専用   |
+| `docwen_inspect`              | ファイル形式と利用できる操作を確認               | 読み取り専用   |
+| `docwen_resources`            | 形式、テンプレート、番号付け方式を参照           | 読み取り専用   |
+| `docwen_validate_markdown`    | Markdown を校正し、ルールごとの指摘件数を表示    | 読み取り専用   |
+| `docwen_convert`              | ファイルを指定した形式に変換                     | 結果を書き込む |
+| `docwen_validate_docx`        | 既存の DOCX を校正し、コメント付きのコピーを保存 | 結果を書き込む |
+| `docwen_number_markdown`      | Markdown の見出し番号を追加・削除                | 結果を書き込む |
+| `docwen_merge_pdfs`           | 指定した順序で PDF を結合                        | 結果を書き込む |
+| `docwen_split_pdf`            | 選択したページと残りのページを別々の PDF に保存  | 結果を書き込む |
+| `docwen_merge_tables`         | スプレッドシートを結合                           | 結果を書き込む |
+| `docwen_merge_images_to_tiff` | 複数の画像を 1 つの TIFF に結合                  | 結果を書き込む |
 
 既存の Word ファイルに校正コメントを付けるには、`docwen_validate_docx` を許可し、別の `outputDir` を指定します。元ファイルは保持され、`output.preferred_artifact` がコメント付きコピーを示します。Markdown → DOCX では、省略可能な `docwen_convert.proofread` オブジェクトに `enableSymbolPairing`、`enableSymbolCorrection`、`enableTyposRule`、`enableSensitiveWord` を指定できます。省略したルールにはインストール済み DocWen の既定値を使い、生成された Word 文書だけを校正します。先に `docwen_info` を実行し、`validate.docx` または選択した変換の `proofread` がなければ、使用前に DocWen を更新してください。これらのオプションは表計算への書き出しには使えません。
 
