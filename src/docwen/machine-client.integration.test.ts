@@ -110,6 +110,9 @@ describe.skipIf(!candidate)("DocWen Machine Protocol v2 packaged exact-two clien
       expect(createHash("sha256").update(output).digest("hex")).toBe(artifact!.sha256);
       expect(result.progress.length).toBeGreaterThan(0);
 
+      // Core checks the source filename even when the logical path and media type identify DOCX.
+      const roundTripSource = join(root, "round-trip.docx");
+      await writeFile(roundTripSource, output, { flag: "wx", mode: 0o600 });
       const markdownStaging = join(root, "markdown-staging");
       await mkdir(markdownStaging);
       const roundTrip = await packagedClient!.runDocWenMachineTask({
@@ -120,13 +123,13 @@ describe.skipIf(!candidate)("DocWen Machine Protocol v2 packaged exact-two clien
           inputs: [
             {
               input_id: "input.2",
-              locator: { kind: "local_path", path: artifact!.absolutePath },
+              locator: { kind: "local_path", path: roundTripSource },
               kind: "document",
               role: "source",
               logical_path: "round-trip/output.docx",
               media_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-              size_bytes: output.length,
-              sha256: createHash("sha256").update(output).digest("hex"),
+              size_bytes: artifact!.size_bytes,
+              sha256: artifact!.sha256,
             },
           ],
           output: {

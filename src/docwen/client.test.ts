@@ -310,6 +310,20 @@ describe("capability-driven conversion options", () => {
     });
   });
 
+  it("does not inject OCR placement or table recognition from capability defaults", () => {
+    const advertised = capability({
+      image_mode: { type: "string", enum: ["file", "base64"], default: "base64" },
+      ocr_placement: { type: "string", default: "image_md" },
+      recognize_text: { type: "boolean" },
+      recognize_tables: { type: "boolean", default: true },
+    });
+    expect(clientTesting.buildConversionOptions(advertised, {})).toEqual({});
+    expect(clientTesting.buildConversionOptions(advertised, { keepImages: true, ocr: false })).toEqual({
+      image_mode: "file",
+      recognize_text: false,
+    });
+  });
+
   it("rejects an explicitly requested option that the capability does not expose", () => {
     expect(() => clientTesting.buildConversionOptions(capability({}), { ocr: true })).toThrow(
       "does not support the requested ocr option",
