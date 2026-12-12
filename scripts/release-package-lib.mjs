@@ -598,7 +598,7 @@ export function clientFiles(repoRoot) {
   const bytes = readFileSync(archive);
   if (
     createHash("sha256").update(bytes).digest("hex") !==
-      "eea96d84522d2106917a1ab92299b763c39812c0b91bbe538e2eac1565fd7897" ||
+      "fe9c54de39f33486f174a8250242c0eede54cdb87e4927d08e3d63cfd6892f0b" ||
     manifest.devDependencies?.[name] !== "file:" + file ||
     lock[""].devDependencies?.[name] !== "file:" + file ||
     dep?.resolved !== "file:" + file ||

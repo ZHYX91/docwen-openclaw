@@ -1009,8 +1009,9 @@ describe("DocWen Machine Protocol client", () => {
     writeFileSync(path.join(root, "document.md"), documentBytes);
     writeFileSync(path.join(root, "node.json"), manifestBytes);
     const document = artifact("document.1", "document.md", documentBytes);
-    document.logical_path = "report/document.md";
+    document.logical_path = "report/report.md";
     const manifest = artifact("resource.manifest", "node.json", manifestBytes, "resource");
+    manifest.media_type = "application/json";
     manifest.logical_path = "report/.docwen/document-node.json";
     const value = {
       schema: "docwen.artifact_bundle.v3",
@@ -1034,7 +1035,7 @@ describe("DocWen Machine Protocol client", () => {
       schema: "docwen.artifact_bundle.v3",
       layout_schema: "docwen.document_node.v1",
       artifacts: [
-        { artifact_id: "document.1", logical_path: "report/document.md" },
+        { artifact_id: "document.1", logical_path: "report/report.md" },
         { artifact_id: "resource.manifest", logical_path: "report/.docwen/document-node.json" },
       ],
     });
@@ -1042,6 +1043,11 @@ describe("DocWen Machine Protocol client", () => {
     await expect(
       validateArtifactBundle({ ...value, schema: "docwen.artifact_bundle.v1" }, root, "task.graph"),
     ).rejects.toMatchObject({ code: "docwen_machine_integrity_error" });
+
+    document.logical_path = "report/document.md";
+    await expect(validateArtifactBundle(value, root, "task.graph")).rejects.toMatchObject({
+      code: "docwen_machine_integrity_error",
+    });
 
     delete document.logical_path;
     await expect(validateArtifactBundle(value, root, "task.graph")).rejects.toMatchObject({
