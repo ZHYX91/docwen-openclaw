@@ -1,8 +1,9 @@
 """Synthetic platform checks. Never start the installed Gateway from this suite."""
 
 import importlib.util
+import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,25 @@ class GatewayIsolation(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
 
+    def test_windows_paths_are_compared_after_decoding_json(self):
+        copy = PureWindowsPath(r"C:\temp\文档 副本\new\report.docx")
+        encoded = json.dumps({"output": {"preferred_artifact": str(copy)}})
+        for content in (encoded, [{"type": "text", "text": encoded}]):
+            roundtrip.check_tool_copy({"content": content}, copy)
+        payloads = [{"text": str(copy)}]
+        stdout = json.dumps({"result": {"payloads": payloads}})
+        self.assertNotIn(str(copy), stdout)
+        self.assertEqual(roundtrip.agent_texts(stdout), [str(copy)])
+
+    def test_unrelated_metadata_cannot_substitute_for_a_reply_or_preferred_file(self):
+        copy = PureWindowsPath(r"C:\temp\proofread\report.docx")
+        wrong = str(copy) + ".other"
+        message = {"output": {"preferred_artifact": wrong, "artifacts": [str(copy)]}}
+        with self.assertRaises(AssertionError):
+            roundtrip.check_tool_copy({"content": json.dumps(message)}, copy)
+        result = {"payloads": [{"text": wrong}], "meta": {"path": str(copy)}}
+        self.assertNotIn(str(copy), roundtrip.agent_texts(json.dumps({"result": result})))
+
     def test_command_and_profile(self):
         with patch.dict(os.environ, {"OPENCLAW_GATEWAY_TOKEN": "synthetic", "DOCWEN_CONFIG_DIR": "ambient"}):
             env = roundtrip.private_environment(self.root, self.root / "config.json", self.root / "state")
@@ -37,6 +57,7 @@ class GatewayIsolation(unittest.TestCase):
         if os.name == "nt":
             paths.extend(("USERPROFILE", "LOCALAPPDATA", "APPDATA"))
             self.assertEqual(env["SystemRoot"], os.environ["SystemRoot"])
+            self.assertEqual(env["USERNAME"], "docwen-fixture")
         for key in paths:
             self.assertTrue(Path(env[key]).is_relative_to(self.root))
         result = run_command(command("import sys; print(sys.argv[1]); sys.exit(7)", "two words"),

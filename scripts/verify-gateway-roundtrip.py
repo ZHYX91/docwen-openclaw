@@ -43,7 +43,7 @@ def invoke(url, token, name, arguments, *, expect_failure=False):
     if expect_failure:
         assert details.get("status") == "failed" and details.get("error"), (name, details)
     else:
-        assert details.get("status") not in {"failed", "unknown", "partial"}, name
+        assert details.get("status") not in {"failed", "unknown", "partial"}, (name, details.get("diagnostic_summary"))
         assert not details.get("error"), (name, details.get("diagnostic_summary"))
     return details
 
@@ -405,6 +405,22 @@ def conversation_tool_result(message):
     return json.loads(content)
 
 
+def annotated_copy(output):
+    copies = list(output.glob("*.docx"))
+    assert len(copies) == 1 and copies[0].is_file() and not copies[0].is_symlink()
+    return copies[0]
+
+
+def check_tool_copy(message, copy):
+    details = conversation_tool_result(message)
+    assert details["output"]["preferred_artifact"] == str(copy), "Unexpected annotated copy"
+
+
+def agent_texts(stdout):
+    payloads = json.loads(stdout)["result"]["payloads"]
+    return [part["text"] for part in payloads if isinstance(part.get("text"), str)]
+
+
 @contextmanager
 def conversation_provider(source, output, read_tools, write_tools):
     """A deterministic loopback provider exercises real agent tool policy and dispatch."""
@@ -453,12 +469,10 @@ def conversation_provider(source, output, read_tools, write_tools):
             elif actor == "Authorized check" and read_tools <= tools and tools & write_tools == {"docwen_validate_docx"}:
                 replies = [m for m in messages if m["role"] == "tool"]
                 if replies:
-                    content = str(replies[-1].get("content"))
-                    assert "preferred_artifact" in content and str(output) in content, content
-                    copies = list(output.glob("*.docx"))
-                    assert len(copies) == 1
+                    copy = annotated_copy(output)
+                    check_tool_copy(replies[-1], copy)
                     observed.add("annotatedCopy")
-                    delta = {"content": str(copies[0])}
+                    delta = {"content": str(copy)}
                 else:
                     pending = tool_call("call_docwen_proofread", "docwen_validate_docx", {
                         "file": str(source), "outputDir": str(output), "enableSymbolCorrection": True,
@@ -509,16 +523,17 @@ def observe_conversations(node, cli, work, env, observed, source, output):
         )
         assert reply.returncode == 0, reply.stderr[-1500:]
         assert "falling back to embedded" not in reply.stderr.lower(), reply.stderr[-1500:]
+        texts = agent_texts(reply.stdout)
         if agent == "main":
-            assert "The full profile exposes the document write tools." in reply.stdout
+            assert "The full profile exposes the document write tools." in texts
             assert not output.exists()
         elif agent == "reader":
-            assert "Document writes are unavailable." in reply.stdout
+            assert any("Document writes are unavailable." in text for text in texts)
             assert not output.exists(), "read-only agent produced a write"
         else:
-            copies = list(output.glob("*.docx"))
-            assert len(copies) == 1 and str(copies[0]) in reply.stdout
-            assert_proofread_copy(copies[0])
+            copy = annotated_copy(output)
+            assert str(copy) in texts, "Agent did not return the annotated copy"
+            assert_proofread_copy(copy)
     assert observed == {"fullProfile", "readOnlyIndex", "readOnlyCapabilityDetail", "annotatedCopy"}, observed
     assert source.read_bytes() == original
     return {"provider": "deterministic loopback", "profile": "full", "fullProfileExposesWrites": True,
@@ -549,6 +564,8 @@ def private_environment(root, config, state):
         for name in ("SystemRoot", "ComSpec", "PATHEXT", "WINDIR", "SystemDrive"):
             if name in os.environ:
                 env[name] = os.environ[name]
+        # Without a name, older packaged Core falls back to the Unix-only pwd module.
+        env["USERNAME"] = "docwen-fixture"
         env["USERPROFILE"] = str(root)
         for name in ("APPDATA", "LOCALAPPDATA"):
             directory = root / name
