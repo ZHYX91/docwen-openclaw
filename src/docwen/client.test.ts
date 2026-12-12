@@ -561,12 +561,14 @@ describe("typed Machine input construction", () => {
     const exactTwo = EXACT_TWO_MARKDOWN_TO_DOCX_CAPABILITY;
     const withoutDependencies: Record<string, unknown> = { ...exactTwo };
     delete withoutDependencies.dependencies;
-    expect(() => clientTesting.parseCapability(withoutDependencies)).toThrow(
+    expect(clientTesting.parseCapability(withoutDependencies).dependencies).toEqual([]);
+    expect(() => clientTesting.parseCapability({ ...exactTwo, dependencies: ["invalid"] })).toThrow(
       "capability.dependencies must be an object array",
     );
     const withoutLimitations: Record<string, unknown> = { ...exactTwo };
     delete withoutLimitations.limitations;
-    expect(() => clientTesting.parseCapability(withoutLimitations)).toThrow(
+    expect(clientTesting.parseCapability(withoutLimitations).limitations).toEqual([]);
+    expect(() => clientTesting.parseCapability({ ...exactTwo, limitations: ["invalid"] })).toThrow(
       "capability.limitations must be an object array",
     );
   });

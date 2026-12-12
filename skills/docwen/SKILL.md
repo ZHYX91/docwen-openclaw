@@ -53,6 +53,8 @@ Before calling a write tool:
 
 Markdown numbering saves just the updated Markdown file in a new folder. Relative links keep their original text, so opening them from the new folder requires the linked files at matching relative locations. Markdown proofreading reports counts by rule. Suggest running the local DocWen CLI with the report option when the user needs full findings.
 
+If `cleanup.release_pending` or `cleanup.external_changes` is true, preserve the workspace and stop. Report the need for operator review. Do not delete files, restart the Gateway or retry the task.
+
 Read `status` and `publication.state` before reporting a write result. `published` results include valid output paths even when `status="warning"`. Explain any delivery quality warnings and cleanup warnings without repeating the write. `unconfirmed` means publication could not be confirmed: preserve and report `publication.recovery`, and do not retry or delete its paths automatically. `not_published` means no new output was committed; review the reported failure before another attempt. Always honor `publication.retry`; cleanup failures never authorize another write.
 
 Explain `diagnostic_summary.quality_warning_codes` in the user's language. The count includes repeated warnings and serious notices from DocWen. Cleanup warnings appear separately in `diagnostic_summary.warning_codes`.

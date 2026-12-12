@@ -9,7 +9,7 @@ import {
 } from "./machine-client.js";
 
 export type PublicationWarning = {
-  code: "staging_cleanup_failed" | "lock_cleanup_failed";
+  code: "staging_cleanup_failed" | "lock_cleanup_failed" | "staging_cleanup_deferred" | "staging_changed";
   message: string;
   path?: string;
 };
@@ -77,12 +77,14 @@ export function publicationResult(publication: Publication): JsonObject {
 }
 
 export function cleanupResult(warnings: PublicationWarning[]): JsonObject {
-  const retained = warnings.filter((warning) => warning.code === "staging_cleanup_failed");
+  const retained = warnings.filter((warning) => warning.code !== "lock_cleanup_failed");
   if (!retained.length) return {};
   const stagingPaths = [...new Set(retained.flatMap((warning) => warning.path ?? []))];
   return {
     cleanup: {
       staging_paths: stagingPaths,
+      ...(retained.some((w) => w.code === "staging_cleanup_deferred") ? { release_pending: true } : {}),
+      ...(retained.some((w) => w.code === "staging_changed") ? { external_changes: true } : {}),
       unconfirmed_location: retained.some((warning) => !warning.path),
     },
   };
@@ -134,6 +136,22 @@ export function outputDirectoryChanged(): DocWenMachineError {
     "docwen_output_changed",
     "The output directory changed. Check the destination.",
   );
+}
+
+export async function retainPublicationPath(
+  identity: DirectoryIdentity,
+  publication: Publication,
+  code: "staging_cleanup_deferred" | "staging_changed",
+) {
+  publication.retry = "do_not_retry";
+  const warning: PublicationWarning = { code, message: "Preserved workspace for owner review." };
+  try {
+    await assertDirectoryIdentity(identity);
+    warning.path = identity.canonicalPath;
+  } catch {
+    // Never report a replacement directory as owned.
+  }
+  publication.warnings.push(warning);
 }
 
 export async function cleanupPublicationPath(

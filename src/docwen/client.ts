@@ -26,6 +26,7 @@ import {
   type MachineInputKind,
   type MachineInputRole,
   type MachineTaskCompleted,
+  type WorkspaceLease,
   runDocWenMachineQuery,
   runDocWenMachineQueries,
   runDocWenMachineTask,
@@ -37,6 +38,7 @@ import { atomicCommitBundle, preflightOutputDirectory, preferredArtifact } from 
 import { hashFile, pathIdentity, samePathIdentity } from "./file-integrity.js";
 import {
   cleanupPublicationPath,
+  retainPublicationPath,
   cleanupResult,
   newPublication,
   OutputPublicationError,
@@ -843,6 +845,10 @@ async function persistentTask(
   }
 }
 
+// Each pending owner retains its own directory and admission slot. A new
+// document task cannot reuse that CLI until all its local owners confirm.
+const retainedTasks = new Map<DirectoryIdentity, { binary: string; ready: Promise<boolean> }>();
+
 async function executeTask(
   binaryPath: string,
   selection: CapabilitySelection,
@@ -852,6 +858,9 @@ async function executeTask(
   signal: AbortSignal | undefined,
   preparedInputs?: MachineInputHandle[],
 ): Promise<TaskExecution> {
+  const resolved = await realpath(binaryPath);
+  const binary = process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  const workspace: WorkspaceLease = {};
   const inputs = preparedInputs ?? (await buildInputHandles(inputSpecs, signal));
   signal?.throwIfAborted();
   const temporaryRoot = await mkdtemp(path.join(tmpdir(), "docwen-openclaw-task-"));
@@ -862,7 +871,14 @@ async function executeTask(
     await mkdir(stagingRoot);
     signal?.throwIfAborted();
     let outputMediaTypes: readonly string[] = [];
+    if ([...retainedTasks.values()].some((task) => task.binary === binary)) {
+      throw new DocWenMachineError(
+        "docwen_machine_recovery_pending",
+        "A previous task has not released its workspace.",
+      );
+    }
     const completed = await runDocWenMachineTask({
+      workspace,
       binaryPath,
       timeoutMs: config.writeTimeoutMs ?? 600_000,
       readTimeoutMs: config.readTimeoutMs ?? 30_000,
@@ -936,7 +952,21 @@ async function executeTask(
     return { completed, temporaryRoot: temporaryIdentity, inputs };
   } catch (error) {
     const publication = newPublication();
-    await cleanupPublicationPath(temporaryIdentity, publication);
+    const ready = workspace.release;
+    if (error instanceof DocWenMachineError && error.code === "docwen_machine_recovery_pending")
+      publication.retry = "do_not_retry";
+    if (temporaryIdentity && ready) {
+      const identity = temporaryIdentity;
+      retainedTasks.set(identity, { binary, ready });
+      await retainPublicationPath(identity, publication, "staging_cleanup_deferred");
+      void ready.then(async (confirmed) => {
+        if (!confirmed) return;
+        await cleanupPublicationPath(identity, newPublication());
+        retainedTasks.delete(identity);
+      });
+    } else {
+      await cleanupPublicationPath(temporaryIdentity, publication);
+    }
     throw publicationFailure(error, publication);
   }
 }
@@ -1056,8 +1086,10 @@ function parseCapability(value: JsonObject): MachineCapability {
     },
     options_schema: requiredObject(value.options_schema, "capability.options_schema"),
     availability,
-    dependencies: objectArray(value.dependencies, "capability.dependencies"),
-    limitations: objectArray(value.limitations, "capability.limitations"),
+    dependencies:
+      value.dependencies === undefined ? [] : objectArray(value.dependencies, "capability.dependencies"),
+    limitations:
+      value.limitations === undefined ? [] : objectArray(value.limitations, "capability.limitations"),
   };
 }
 

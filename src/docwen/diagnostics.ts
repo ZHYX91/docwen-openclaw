@@ -55,6 +55,7 @@ register("resource_exhausted", "review_limits", [
 ]);
 register("integrity", "review_failure", ["docwen_machine_integrity_error"]);
 register("timeout", "review_timeout", ["docwen_machine_timeout"]);
+register("cleanup", "review_process_cleanup", ["docwen_machine_recovery_pending"]);
 register("cleanup", "review_failure", ["docwen_machine_cleanup_unconfirmed"]);
 register("cancelled", "review_before_retry", ["docwen_machine_cancelled"]);
 register("conflict", "prepare_current_source", ["docwen_source_changed"]);
@@ -176,7 +177,12 @@ const REMOTE_FAILURES = new Map([
     },
   ],
 ]);
-const WARNING_CODES = new Set(["staging_cleanup_failed", "lock_cleanup_failed"]);
+const WARNING_CODES = new Set([
+  "staging_cleanup_failed",
+  "lock_cleanup_failed",
+  "staging_cleanup_deferred",
+  "staging_changed",
+]);
 const QUALITY_WARNING_SEVERITIES = new Map([
   ["MD2DOCX-NOTE-FIELD-UPDATE-REQUIRED", "warning"],
   ["MD2DOCX-EMBED-SOURCE-MISSING", "warning"],
@@ -319,6 +325,12 @@ export function diagnosticSummary({
     summary.quality_warning_count = 1;
     summary.quality_warning_codes = ["markdown_proofread_skipped"];
     if (!warnings.length) summary.recovery_action = "enable_proofreading_rules";
+  }
+  if (warnings.some((w) => w.code === "staging_cleanup_deferred" || w.code === "staging_changed")) {
+    summary.retry = "do_not_retry";
+    summary.recovery_action = warnings.some((w) => w.code === "staging_cleanup_deferred")
+      ? "review_process_cleanup"
+      : "review_recovery_paths";
   }
   return summary;
 }

@@ -557,6 +557,78 @@ describe("write tool publication results", () => {
     },
   );
 
+  it.each(["dependencies", "limitations"] as const)(
+    "allows omitted %s in a mixed capability catalog",
+    async (field) => {
+      const file = await input();
+      const other = { ...sourceWord.result.capabilities[0] } as Record<string, unknown>;
+      const selected = { ...capability } as Record<string, unknown>;
+      delete other[field];
+      delete selected[field];
+      mocks.query.mockResolvedValue({ result: { capabilities: [other, selected] } });
+      const result = await executeDocWenTool(
+        "docwen_number_markdown",
+        { file, operation: "add", outputDir: path.join(path.dirname(file), "out") },
+        { writeTools: ["docwen_number_markdown"] },
+      );
+      expect(result).toMatchObject({ status: "success" });
+    },
+  );
+
+  it.each(["added", "replaced", "modified", "directory"])(
+    "preserves a candidate %s by another writer before rename",
+    async (mode) => {
+      const file = await input();
+      const parent = path.dirname(file);
+      const outputDir = path.join(parent, "result");
+      let staging = "";
+      mocks.hooks.beforeSwap = async () => {
+        staging = path.join(parent, (await readdir(parent)).find((name) => name.startsWith(".docwen-"))!);
+        const candidate = path.join(staging, "candidate");
+        const target = path.join(candidate, "result.md");
+        if (mode === "added") await writeFile(path.join(candidate, "foreign.txt"), "foreign");
+        if (mode === "modified") await writeFile(target, "# 9. Result\n");
+        if (mode === "replaced") {
+          await rename(target, path.join(parent, "saved.md"));
+          await writeFile(target, "# 1. Result\n");
+        }
+        if (mode === "directory") await mkdir(path.join(candidate, "empty"));
+      };
+      const result = await executeDocWenTool(
+        "docwen_number_markdown",
+        { file, operation: "add", outputDir },
+        { writeTools: ["docwen_number_markdown"] },
+      );
+      expect(result).toMatchObject({
+        status: "failed",
+        error: { code: "docwen_output_changed" },
+        publication: { state: "not_published", retry: "do_not_retry" },
+        cleanup: { external_changes: true, staging_paths: [staging] },
+      });
+      await expect(readdir(outputDir)).rejects.toMatchObject({ code: "ENOENT" });
+      const candidate = path.join(staging, "candidate");
+      expect(await readFile(path.join(candidate, "result.md"), "utf8")).toBe(
+        mode === "modified" ? "# 9. Result\n" : "# 1. Result\n",
+      );
+      if (mode === "added")
+        expect(await readFile(path.join(candidate, "foreign.txt"), "utf8")).toBe("foreign");
+      if (mode === "directory") expect(await readdir(path.join(candidate, "empty"))).toEqual([]);
+    },
+  );
+
+  it.each(["dependencies", "limitations"])("still rejects null %s in discovery", async (field) => {
+    const file = await input();
+    mocks.query.mockResolvedValue({ result: { capabilities: [{ ...capability, [field]: null }] } });
+    expect(
+      await executeDocWenTool(
+        "docwen_number_markdown",
+        { file, operation: "add", outputDir: path.join(path.dirname(file), "out") },
+        { writeTools: ["docwen_number_markdown"] },
+      ),
+    ).toMatchObject({ status: "failed", error: { code: "docwen_machine_protocol_error" } });
+    expect(mocks.task).not.toHaveBeenCalled();
+  });
+
   it("refuses an existing output directory before running Core", async () => {
     const file = await input();
     const outputDir = path.dirname(file);

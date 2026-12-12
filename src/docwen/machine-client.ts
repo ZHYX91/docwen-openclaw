@@ -121,7 +121,10 @@ export type MachineTaskCompleted = {
   progress: JsonObject[];
 };
 
+// Bound to one invocation, not an error object that a caller may reuse.
+export type WorkspaceLease = { release?: Promise<boolean> };
 type Options = {
+  workspace?: WorkspaceLease;
   binaryPath: string;
   timeoutMs: number;
   readTimeoutMs?: number;
@@ -133,6 +136,7 @@ type Evidence = {
   cleanup?: DocWenMachineError;
   stderr?: boolean;
   terminate?: () => Promise<void>;
+  stopped?: Promise<boolean>;
 };
 
 function ownedProcess(options: Options, evidence: Evidence): Owner {
@@ -156,6 +160,15 @@ function ownedProcess(options: Options, evidence: Evidence): Owner {
   const closedProcess = new Promise<void>((resolve) => {
     finish = resolve;
   });
+  // The original Linux supervisor's DONE may arrive after its bounded
+  // termination wait. Windows owns the Job until its wrapper closes.
+  evidence.stopped = Promise.all([
+    closedProcess,
+    ownership?.kind === "linux-supervisor" ? ownership.completion : undefined,
+  ]).then(
+    () => true,
+    () => false,
+  );
   const exit: Owner["exit"] = new Promise((resolve, reject) => {
     child.once("close", (code, signal) => {
       closed = true;
@@ -267,11 +280,23 @@ function adapt(error: MachineError, options: Options): DocWenMachineError {
   });
 }
 
+type Observe = <T>(operation: Promise<T>) => Promise<T>;
 async function withSession<T>(
   options: Options,
-  work: (session: Session, lengths: Map<string, number>, signal: AbortSignal) => Promise<T>,
+  work: (session: Session, lengths: Map<string, number>, signal: AbortSignal, observe: Observe) => Promise<T>,
 ): Promise<T> {
   const evidence: Evidence = {};
+  // A bounded SDK call can finish before its underlying filesystem callback.
+  const pending = new Set<Promise<void>>();
+  const observe: Observe = (operation) => {
+    const done = operation.then(
+      () => undefined,
+      () => undefined,
+    );
+    pending.add(done);
+    void done.then(() => pending.delete(done));
+    return operation;
+  };
   const lengths = new Map<string, number>();
   try {
     let operationSignal: AbortSignal;
@@ -310,7 +335,10 @@ async function withSession<T>(
         },
         async recheck({ inputs }, signal) {
           try {
-            for (const input of inputs) await verifyInput(input, signal);
+            for (const input of inputs) {
+              signal.throwIfAborted();
+              await observe(verifyInput(input, signal));
+            }
           } catch (error) {
             if (error instanceof Error && !signal.aborted) evidence.local ??= error;
             throw error;
@@ -320,7 +348,7 @@ async function withSession<T>(
       },
       async (session) => {
         try {
-          return await work(session, lengths, operationSignal);
+          return await observe(work(session, lengths, operationSignal, observe));
         } catch (error) {
           if (error instanceof Error && !(error instanceof MachineError)) evidence.local ??= error;
           throw error;
@@ -344,6 +372,11 @@ async function withSession<T>(
       (localErrorWins ? evidence.local : undefined) ??
       (cleanup && error.phase === "close" ? cleanup : adapt(error, options));
     if (cleanup) processCleanupFailures.set(primary, cleanup);
+    if (options.workspace && (cleanup || error.close?.callbacksPending || pending.size)) {
+      options.workspace.release = Promise.all([evidence.stopped ?? false, ...pending]).then(
+        ([stopped]) => stopped,
+      );
+    }
     throw primary;
   }
 }
@@ -550,15 +583,12 @@ export async function runDocWenMachineQueries(options: {
     return { initialize, results };
   });
 }
-export async function runDocWenMachineTask(options: {
-  binaryPath: string;
-  request: MachineTaskRequest | ((query: MachineQuery) => Promise<MachineTaskRequest>);
-  timeoutMs: number;
-  readTimeoutMs?: number;
-  signal?: AbortSignal;
-  locale?: string;
-}): Promise<MachineTaskCompleted> {
-  return withSession(options, async (session, lengths, signal) => {
+export async function runDocWenMachineTask(
+  options: Options & {
+    request: MachineTaskRequest | ((query: MachineQuery) => Promise<MachineTaskRequest>);
+  },
+): Promise<MachineTaskCompleted> {
+  return withSession(options, async (session, lengths, signal, observe) => {
     let capabilities: readonly Capability[] | undefined;
     const read: MachineQuery = async (method, params) => {
       if (method !== "capability/list") return query(session, method, params);
@@ -582,7 +612,13 @@ export async function runDocWenMachineTask(options: {
         "docwen_capability_unavailable",
         "The requested DocWen operation is unavailable.",
       );
-    const stage = await machineStage(request.output.staging_root.path);
+    signal.throwIfAborted();
+    const localStage = await machineStage(request.output.staging_root.path);
+    const stage: Stage = {
+      root: localStage.root,
+      checkEmpty: (signal) => observe(localStage.checkEmpty(signal)),
+      capture: (locator, max, signal) => observe(localStage.capture(locator, max, signal)),
+    };
     for (const input of request.inputs)
       if (input.media_type === "text/markdown")
         await verifyInput(input, signal, lengths, request.capability_id === "validate.markdown");

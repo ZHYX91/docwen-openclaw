@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFileSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { PassThrough } from "node:stream";
@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProofreadError, TextError } from "../machine-runtime/index.js";
 import type * as ProcessRunner from "../process/runner.js";
 import { ProcessTreeTerminationError } from "../process/runner.js";
+import { executeDocWenTool } from "./client.js";
 import { diagnosticSummary } from "./diagnostics.js";
 import { newPublication, publicationFailure } from "./publication.js";
 import { encodeMachineFrame, decode, methods, transform, validateArtifactBundle } from "./test-fixtures.js";
@@ -22,6 +23,8 @@ const { spawnMock, terminateProcessTreeMock, serverState } = vi.hoisted(() => ({
     child.kill();
   }),
   serverState: {
+    completion: undefined as Promise<void> | undefined,
+    reading: undefined as (() => Promise<void>) | undefined,
     behavior: "normal",
     cancelRequests: 0,
     stageArtifact: "",
@@ -31,6 +34,17 @@ const { spawnMock, terminateProcessTreeMock, serverState } = vi.hoisted(() => ({
   },
 }));
 
+vi.mock(import("node:fs/promises"), async (original) => {
+  const fs = await original();
+  return {
+    ...fs,
+    readdir: vi.fn(async (directory: string, ...args: []) => {
+      if (serverState.reading && typeof directory === "string" && path.basename(directory) === "output")
+        await serverState.reading();
+      return fs.readdir(directory, ...args);
+    }) as unknown as typeof fs.readdir,
+  };
+});
 vi.mock("node:child_process", () => ({ spawn: spawnMock }));
 vi.mock("../process/runner.js", async (original) => {
   const actual = await original<typeof ProcessRunner>();
@@ -47,8 +61,9 @@ vi.mock("../process/runner.js", async (original) => {
       });
       return {
         child,
-        ownership:
-          process.platform === "win32"
+        ownership: serverState.completion
+          ? { kind: "linux-supervisor", completion: serverState.completion, stop: () => {} }
+          : process.platform === "win32"
             ? ({ kind: "windows-job-wrapper" } as const)
             : ({ kind: "linux-supervisor", completion: Promise.resolve(), stop: () => {} } as const),
       };
@@ -229,7 +244,7 @@ class FakeChild extends EventEmitter {
             : serverState.behavior === "plan_with_wrong_capability"
               ? "validate.markdown"
               : this.taskPlan.capability_id,
-        effective_options: {},
+        effective_options: this.taskPlan.options,
         warnings: [],
         output_shape: {
           cardinality: "one",
@@ -485,6 +500,8 @@ async function taskInvocation(timeoutMs = 1_000, signal?: AbortSignal) {
 
 describe("DocWen Machine Protocol client", () => {
   beforeEach(() => {
+    serverState.reading = undefined;
+    serverState.completion = undefined;
     spawnMock.mockReset();
     terminateProcessTreeMock.mockClear();
     terminateProcessTreeMock.mockImplementation(async (child) => {
@@ -1164,6 +1181,99 @@ describe("DocWen Machine Protocol client", () => {
       expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
     }
   });
+
+  it.each(["late owner", "replaced workspace", "late callback", "lost owner"])(
+    "quarantines a cancelled tool until its %s settles",
+    async (mode) => {
+      const root = await temporaryRoot();
+      const binaryPath = path.join(root, process.platform === "win32" ? "DocWenCLI.exe" : "DocWenCLI");
+      writeFileSync(binaryPath, "synthetic", { mode: 0o700 });
+      const file = path.join(root, "note.md");
+      writeFileSync(file, "# Note");
+      const outputDir = path.join(root, "output");
+      const controller = new AbortController();
+      let release!: () => void;
+      const wait = new Promise<void>((done) => {
+        release = done;
+      });
+      let reading = false;
+      if (mode === "late callback") {
+        serverState.reading = () => {
+          reading = true;
+          return wait;
+        };
+      } else {
+        serverState.behavior = "hang_task";
+        serverState.completion =
+          mode === "lost owner"
+            ? wait.then(() => {
+                throw new Error("supervisor lost");
+              })
+            : wait;
+        terminateProcessTreeMock.mockRejectedValueOnce(
+          new ProcessTreeTerminationError("linux_owner_unconfirmed", "late owner"),
+        );
+      }
+      const run = (signal?: AbortSignal) =>
+        executeDocWenTool(
+          "docwen_number_markdown",
+          { file, operation: "add", outputDir },
+          { binaryPath, writeTools: ["docwen_number_markdown"] },
+          signal,
+        );
+      const operation = run(controller.signal);
+      try {
+        await vi.waitFor(() =>
+          expect(mode === "late callback" ? reading : serverState.executeSeen).toBe(true),
+        );
+        controller.abort();
+        const result = (await operation) as {
+          cleanup: { staging_paths: string[] };
+          diagnostic_summary: unknown;
+        };
+        expect(result).toMatchObject({
+          status: "failed",
+          error: { code: "docwen_machine_cancelled" },
+          publication: { state: "not_published", retry: "do_not_retry" },
+          cleanup: { release_pending: true },
+        });
+        const staged = result.cleanup.staging_paths[0]!;
+        expect(await readdir(staged)).toContain("output");
+        expect(JSON.stringify(result.diagnostic_summary)).not.toContain(staged);
+        if (mode !== "late callback")
+          expect(result.diagnostic_summary).toMatchObject({
+            process_cleanup: { reason: "linux_owner_unconfirmed" },
+          });
+        expect(await run()).toMatchObject({ error: { code: "docwen_machine_recovery_pending" } });
+        expect(spawnMock).toHaveBeenCalledTimes(1);
+        if (mode === "replaced workspace") {
+          await rename(staged, path.join(root, "displaced"));
+          await mkdir(staged);
+          temporaryRoots.push(staged);
+          writeFileSync(path.join(staged, "owner.txt"), "foreign");
+        }
+        serverState.behavior = "normal";
+        serverState.reading = undefined;
+        release();
+        if (mode === "lost owner") {
+          temporaryRoots.push(staged);
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          expect(await run()).toMatchObject({ error: { code: "docwen_machine_recovery_pending" } });
+          expect(await readdir(staged)).toContain("output");
+          expect(spawnMock).toHaveBeenCalledTimes(1);
+          return;
+        }
+        if (mode !== "replaced workspace")
+          await vi.waitFor(async () => expect(readdir(staged)).rejects.toMatchObject({ code: "ENOENT" }));
+        await vi.waitFor(async () => expect(await run()).toMatchObject({ status: "success" }));
+        expect(spawnMock).toHaveBeenCalledTimes(2);
+        if (mode === "replaced workspace") expect(await readdir(staged)).toEqual(["owner.txt"]);
+      } finally {
+        release();
+        controller.abort();
+      }
+    },
+  );
 
   it("requests task cancellation, rejects the terminal state, and terminates the process tree", async () => {
     serverState.behavior = "hang_task";

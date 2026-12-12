@@ -18,9 +18,14 @@ export async function assertCopiedArtifact(
   expectedSize: number,
   expectedSha256: string,
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<PathIdentity> {
   const before = await lstat(file, { bigint: true });
-  if (!before.isFile() || before.isSymbolicLink() || before.size !== BigInt(expectedSize)) {
+  if (
+    !before.isFile() ||
+    before.nlink !== 1n ||
+    before.isSymbolicLink() ||
+    before.size !== BigInt(expectedSize)
+  ) {
     throw new DocWenMachineError(
       "docwen_machine_integrity_error",
       "Copied artifact does not match its validated size.",
@@ -34,6 +39,7 @@ export async function assertCopiedArtifact(
       "Copied artifact does not match its validated identity.",
     );
   }
+  return pathIdentity(after);
 }
 
 export function pathIdentity(metadata: BigIntStats): PathIdentity {
