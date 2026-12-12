@@ -9,7 +9,7 @@ import re
 import secrets
 import shutil
 import socket
-import subprocess
+import stat
 import sys
 import tarfile
 import tempfile
@@ -19,6 +19,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
+
+from gateway_process import STOP_CODE, owned_process, run_command
 
 
 def read_json(path):
@@ -179,12 +181,12 @@ def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
     outputs["markdownCheckSkipped"] = summary["quality_warning_codes"]
 
     numbering_destination = work / "numbered-markdown"
-    numbering_source = work / "Meeting: December.md"
+    numbering_source = work / ("Meeting 十二月.md" if os.name == "nt" else "Meeting: December.md")
     numbering_source.write_text("## 1.2 Actions\n\n" + marker + "\n", encoding="utf-8")
     numbering_original = numbering_source.read_bytes()
     inspected_markdown = invoke(url, token, "docwen_inspect", {"file": str(numbering_source)})
     assert inspected_markdown["detected_format"] in {"md", "markdown"}, inspected_markdown
-    outputs["filenameWithColon"] = inspected_markdown["detected_format"]
+    outputs["filenameWithUnicode" if os.name == "nt" else "filenameWithColon"] = inspected_markdown["detected_format"]
     numbering_arguments = {
         "file": str(numbering_source), "operation": "remove", "outputDir": str(numbering_destination),
     }
@@ -500,10 +502,10 @@ def observe_conversations(node, cli, work, env, observed, source, output):
         ("reader", "Read-only check. Please check whether DocWen supports proofreading the Word document."),
         ("writer", "Authorized check. Please proofread the Word document and return the annotated file."),
     ):
-        reply = subprocess.run(
+        reply = run_command(
             [node, cli, "agent", "--agent", agent, "--session-key", "docwen-proofread-smoke",
              "--thinking", "off", "--timeout", "45", "--message", prompt, "--json"],
-            cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=65,
+            cwd=work, env=env, timeout=65,
         )
         assert reply.returncode == 0, reply.stderr[-1500:]
         assert "falling back to embedded" not in reply.stderr.lower(), reply.stderr[-1500:]
@@ -525,7 +527,48 @@ def observe_conversations(node, cli, work, env, observed, source, output):
             "annotatedCopy": True, "sourceUnchanged": True}
 
 
+def file_digest(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def private_environment(root, config, state):
+    temporary = root / "temp"
+    temporary.mkdir(mode=0o700)
+    env = {
+        "PATH": os.environ["PATH"], "HOME": str(root),
+        "OPENCLAW_CONFIG_PATH": str(config), "OPENCLAW_STATE_DIR": str(state),
+        "DOCWEN_DATA_DIR": str(root / "profile"), "DOCWEN_RUNTIME_ROOT": str(root / "runtime"),
+        "TEMP": str(temporary), "TMP": str(temporary), "TMPDIR": str(temporary),
+        "NPM_CONFIG_CACHE": str(root / "npm-cache"), "NPM_CONFIG_USERCONFIG": str(root / "npmrc"),
+    }
+    if os.name == "nt":
+        for name in ("SystemRoot", "ComSpec", "PATHEXT", "WINDIR", "SystemDrive"):
+            if name in os.environ:
+                env[name] = os.environ[name]
+        env["USERPROFILE"] = str(root)
+        for name in ("APPDATA", "LOCALAPPDATA"):
+            directory = root / name
+            directory.mkdir()
+            env[name] = str(directory)
+    return env
+
+
+def check_sdk_link(link, cli):
+    # The pinned OpenClaw installer creates a junction on Windows and a symlink on Linux.
+    junction = os.name == "nt" and getattr(link.lstat(), "st_reparse_tag", 0) == stat.IO_REPARSE_TAG_MOUNT_POINT
+    assert link.is_symlink() or junction, "Installed SDK must link to the tested host"
+    assert link.resolve(strict=True).samefile(cli.parent), "Installed SDK points at another host"
+
+
 def verify(candidate, core, core_version, *, source_integration=False, evidence_dir=None, source_core=None):
+    assert core.name == ("DocWenCLI.exe" if os.name == "nt" else "DocWenCLI") and core.is_file()
+    core_hash = file_digest(core)
+    if not source_integration:
+        assert core_hash == os.environ["DOCWEN_TEST_SHA256"], "Core changed after Machine acceptance"
     record = read_json(candidate / ("SOURCE_PACKAGE.json" if source_integration else "CANDIDATE.json"))
     if source_integration:
         assert record["kind"] == "source-integration-package"
@@ -537,11 +580,11 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
         assert core_source_record["repository"] == "ZHYX91/docwen"
         assert re.fullmatch(r"[0-9a-f]{40}", core_source_record["commit"])
         assert core == (source_core / "DocWenCLI").resolve(strict=True)
-        assert hashlib.sha256(core.read_bytes()).hexdigest() == core_source_record["launcherSha256"]
+        assert file_digest(core) == core_source_record["launcherSha256"]
         assert core_source_record["version"] == core_version
     archive = (candidate / record["package"]["name"]).resolve(strict=True)
     assert archive.parent == candidate
-    assert hashlib.sha256(archive.read_bytes()).hexdigest() == record["package"]["sha256"]
+    assert file_digest(archive) == record["package"]["sha256"]
     with tarfile.open(archive, "r:gz") as tar:
         manifest = json.load(tar.extractfile("package/openclaw.plugin.json"))
     plugin_tools = manifest["toolMetadata"]
@@ -555,7 +598,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
     node = shutil.which("node")
     assert node, "Node.js is required for the installed Gateway"
     with (
-        tempfile.TemporaryDirectory(prefix="docwen-openclaw-gateway-") as temporary,
+        tempfile.TemporaryDirectory(prefix="ocgw-") as temporary,
         conversation_provider(
             Path(temporary).resolve() / "work" / "conversation-input.docx",
             Path(temporary).resolve() / "work" / "conversation-proofread",
@@ -597,39 +640,32 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
             }}}},
             "tools": {"profile": "full", "toolSearch": False, "alsoAllow": sorted(read_tools)},
         }), encoding="utf-8")
-        env = {
-            "PATH": os.environ["PATH"],
-            "HOME": str(root),
-            "OPENCLAW_CONFIG_PATH": str(config),
-            "OPENCLAW_STATE_DIR": str(state),
-            "DOCWEN_DATA_DIR": str(root / "profile"),
-            "DOCWEN_RUNTIME_ROOT": str(root / "runtime"),
-        }
-        version = subprocess.check_output([node, cli, "--version"], env=env, text=True, timeout=15).strip()
+        env = private_environment(root, config, state)
+        result = run_command([node, cli, "--version"], cwd=work, env=env, timeout=15)
+        result.check_returncode()
+        version = result.stdout.strip()
         assert package["devDependencies"]["openclaw"] in version, version
         # The exact digest-checked candidate is installed into empty fixture state.
         # OpenClaw requires explicit trust for a local archive in noninteractive CI.
-        install = subprocess.run(
+        install = run_command(
             [node, cli, "plugins", "install", "--force", "--accept-capabilities", str(archive)],
-            cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180,
+            cwd=work, env=env, timeout=180,
         )
         if install.returncode:
-            raise RuntimeError(install.stdout[-5000:].replace(token, "[redacted]"))
+            raise RuntimeError((install.stdout + install.stderr)[-5000:].replace(token, "[redacted]"))
         plugin = state / "extensions" / "docwen"
         manifest = read_json(plugin / "openclaw.plugin.json")
         assert (manifest["id"], manifest["version"]) == ("docwen", record["version"])
         dependencies = plugin / "node_modules"
         sdk = dependencies / "openclaw"
-        assert sdk.is_symlink() and cli.is_relative_to(sdk.resolve())
+        check_sdk_link(sdk, cli)
         assert not (dependencies / "npm").exists()
         assert read_json(dependencies / "typebox" / "package.json")["version"] == package["dependencies"]["typebox"]
 
         log_path = root / "gateway.log"
-        with log_path.open("w", encoding="utf-8") as log:
-            gateway = subprocess.Popen(
-                [node, cli, "gateway", "run"], cwd=work, env=env,
-                stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-            )
+        with log_path.open("w", encoding="utf-8") as log, owned_process(
+            [node, cli, "gateway", "run"], cwd=work, env=env, stdout=log, stderr=log,
+        ) as gateway:
             try:
                 await_gateway(gateway, url)
                 outputs = observe_round_trip(url, token, work, core_version, evidence_dir=evidence_dir)
@@ -642,20 +678,21 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
                 tail = log_path.read_text(encoding="utf-8", errors="replace")[-5000:]
                 print(tail.replace(token, "[redacted]"), file=sys.stderr)
                 raise
-            finally:
-                if gateway.poll() is None:
-                    gateway.terminate()
-                try:
-                    status = gateway.wait(timeout=20)
-                except subprocess.TimeoutExpired:
-                    gateway.kill()
-                    gateway.wait()
-                    raise
+            assert gateway.poll() is None, "Gateway exited before controlled shutdown"
+        status = gateway.returncode
+        if os.name == "nt":
+            assert status == STOP_CODE, status
+        else:
             assert status in (0, -15), status
+        check_sdk_link(sdk, cli)
+        assert file_digest(archive) == record["package"]["sha256"]
+        assert file_digest(core) == core_hash
     assert not root.exists()
     report = {
         "verification": "source-integration" if source_integration else "release-gate",
         "plugin": record["version"], "pluginSha256": record["package"]["sha256"],
+        "platform": sys.platform, "coreSha256": core_hash, "sdkLinkVerified": True,
+        "gatewayShutdown": "private-job-empty" if os.name == "nt" else "process-exited",
         "core": core_version, "gateway": version, "machine": "2.0", "bundle": "v3",
         "sourceUnchanged": True, "outputs": outputs, "gatewayExit": status, "privateStateRemoved": True,
     }
@@ -669,7 +706,8 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
 
 
 if __name__ == "__main__":
-    assert __debug__
+    if not __debug__:
+        raise RuntimeError("Gateway acceptance requires Python assertions")
     if len(sys.argv) in (6, 7) and sys.argv[1] == "--source-integration":
         directory = Path(sys.argv[2]).resolve(strict=True)
         verify(directory, Path(sys.argv[3]).resolve(strict=True), sys.argv[4],

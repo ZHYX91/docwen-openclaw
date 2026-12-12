@@ -14,8 +14,13 @@ permissions:
 
 jobs:
   gateway-source:
-    name: Source Gateway integration (not release approval)
-    runs-on: ubuntu-24.04
+    name: Source Gateway integration on ${{ matrix.os }} (not release approval)
+    strategy:
+      fail-fast: false
+      matrix:
+        # The optional source launcher is POSIX-only. Never substitute a released Core for it.
+        os: ${{ fromJSON(inputs.core_commit && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -71,8 +76,10 @@ jobs:
           node scripts/prepare-client.mjs
           npm ci
           npm run build
-      - name: Fetch the fixed published Core bytes
-        if: env.CORE_COMMIT == ''
+      - name: Exercise Gateway process and profile isolation
+        run: python -B scripts/test_gateway_process.py
+      - name: Fetch the fixed published Core bytes on Ubuntu
+        if: runner.os == 'Linux' && env.CORE_COMMIT == ''
         shell: bash
         run: |
           set -euo pipefail
@@ -81,7 +88,23 @@ jobs:
           echo "a3d054f62024296bbb076ccf370fae0d892c075ca123d687bdbbc8f83ea33211  $archive" | sha256sum --check --strict
           mkdir "$RUNNER_TEMP/docwen-core"
           tar -xzf "$archive" -C "$RUNNER_TEMP/docwen-core" --no-same-owner
+      - name: Exercise the fixed Windows package through the native Gateway
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archive = "$env:RUNNER_TEMP/DocWen-windows-x64.zip"
+          Invoke-WebRequest -Uri "https://github.com/ZHYX91/docwen/releases/download/0.24.2/DocWen-windows-x64.zip" -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne "6bee58291744b122eb8b3a0a3a177c45c4b74b6267328b12f38aa3714b6885fc") {
+            throw "Published Windows Core digest mismatch"
+          }
+          $extract = "$env:RUNNER_TEMP/docwen-core"
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract
+          $cli = @(Get-ChildItem -LiteralPath $extract -Recurse -File -Filter "DocWenCLI.exe")
+          if ($cli.Count -ne 1) { throw "Expected one packaged Windows CLI" }
+          npm run test:gateway-source -- "$env:RUNNER_TEMP/source-plugin" $cli[0].FullName 0.24.2 "$env:RUNNER_TEMP/gateway-source-evidence"
       - name: Exercise registered tools and independently inspect their files
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -99,7 +122,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: source-gateway-evidence-${{ github.sha }}
+          name: source-gateway-evidence-${{ runner.os }}-${{ github.sha }}
           path: ${{ runner.temp }}/gateway-source-evidence
           if-no-files-found: warn
           retention-days: 7
@@ -107,7 +130,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: source-integration-identities-${{ github.sha }}
+          name: source-integration-identities-${{ runner.os }}-${{ github.sha }}
           path: |
             ${{ runner.temp }}/source-core/SOURCE_CORE.json
             ${{ runner.temp }}/source-plugin/SOURCE_PACKAGE.json

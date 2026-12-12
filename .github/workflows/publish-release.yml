@@ -265,7 +265,7 @@ jobs:
           npm run acceptance:docwen-package
           python3 scripts/verify-gateway-roundtrip.py \
             "$DOCWEN_PLUGIN_CANDIDATE_DIR" "$DOCWEN_TEST_BINARY" "$DOCWEN_TEST_VERSION"
-      - name: Run packaged Machine acceptance on Windows
+      - name: Run packaged Machine and Gateway acceptance on Windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -273,14 +273,17 @@ jobs:
           $record = Get-Content -Raw "$env:RUNNER_TEMP/docwen-core/docwen-release.json" | ConvertFrom-Json
           $extract = "$env:RUNNER_TEMP/docwen-extracted"
           Expand-Archive -LiteralPath $record.asset.path -DestinationPath $extract
-          $binary = Get-ChildItem -LiteralPath $extract -Recurse -File -Filter "DocWenCLI.exe" | Select-Object -First 1
-          if ($null -eq $binary) { throw "DocWenCLI.exe missing from immutable package" }
+          $files = @(Get-ChildItem -LiteralPath $extract -Recurse -File -Filter "DocWenCLI.exe")
+          if ($files.Count -ne 1) { throw "Expected one packaged Windows CLI" }
+          $binary = $files[0]
           $env:DOCWEN_PLUGIN_CANDIDATE_DIR = "$env:RUNNER_TEMP/plugin-candidate"
           $env:DOCWEN_TEST_BINARY = $binary.FullName
           $env:DOCWEN_TEST_SHA256 = (Get-FileHash -LiteralPath $binary.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           $env:DOCWEN_TEST_SIZE_BYTES = [string]$binary.Length
           $env:DOCWEN_TEST_VERSION = $record.version
           npm run acceptance:docwen-package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/verify-gateway-roundtrip.py "$env:DOCWEN_PLUGIN_CANDIDATE_DIR" "$env:DOCWEN_TEST_BINARY" "$env:DOCWEN_TEST_VERSION"
 
   verify-release:
     needs: [build-release, resolve-docwen, packaged-docwen]

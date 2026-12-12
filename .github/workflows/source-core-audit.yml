@@ -8,6 +8,8 @@ on:
       - "scripts/prepare-source-core.py"
       - "scripts/verify-source-gateway.mjs"
       - "scripts/verify-gateway-roundtrip.py"
+      - "scripts/gateway_process.py"
+      - "scripts/test_gateway_process.py"
 
 permissions:
   contents: read

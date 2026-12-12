@@ -22,8 +22,9 @@ writeFileSync(
   { flag: "wx" },
 );
 const run = spawnSync(
-  "python3",
+  process.platform === "win32" ? "python" : "python3",
   [
+    "-B",
     "scripts/verify-gateway-roundtrip.py",
     "--source-integration",
     directory,

@@ -15,6 +15,19 @@ const buildArtifact = "${{ needs.build-release.outputs.artifact_id }}";
 const coreArtifact = "${{ needs.resolve-docwen.outputs.artifact_id }}";
 
 describe("release workflow", () => {
+  it("runs source Gateway checks with fixed Windows and Linux Core archives", () => {
+    const source = parse(readFileSync(".github/workflows/gateway-source.yml", "utf8")).jobs["gateway-source"];
+    expect(source.strategy.matrix.os).toContain('["ubuntu-24.04","windows-latest"]');
+    const checks = commands(source).filter((step) => step.run.includes("npm run test:gateway-source"));
+    expect(checks.map((step) => step.if).sort()).toEqual(["runner.os == 'Linux'", "runner.os == 'Windows'"]);
+    const windows = checks.find((step) => step.shell === "pwsh");
+    expect(windows.run).toContain("DocWen-windows-x64.zip");
+    expect(windows.run).toMatch(
+      /Get-FileHash -LiteralPath \$archive -Algorithm SHA256.* -ne "[0-9a-f]{64}"/u,
+    );
+    expect(windows.run).toContain("$cli.Count -ne 1");
+  });
+
   it("uses the current numeric version for the asset and documents a reusable installation example", () => {
     const { version } = JSON.parse(readFileSync("package.json", "utf8"));
     const readme = readFileSync("README.md", "utf8");
@@ -83,6 +96,11 @@ describe("release workflow", () => {
       );
       expect(step.run).not.toContain("$record.asset.sha256");
     }
+    const windows = packaged.filter(runs("python scripts/verify-gateway-roundtrip.py"));
+    expect(windows).toEqual(accepting.filter((step) => step.if === "runner.os == 'Windows'"));
+    expect(windows[0].run).toContain(
+      'npm run acceptance:docwen-package\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\npython scripts/verify-gateway-roundtrip.py "$env:DOCWEN_PLUGIN_CANDIDATE_DIR" "$env:DOCWEN_TEST_BINARY" "$env:DOCWEN_TEST_VERSION"',
+    );
     const gateway = packaged.filter(runs("python3 scripts/verify-gateway-roundtrip.py"));
     expect(gateway).toEqual(accepting.filter((step) => step.if === "runner.os == 'Linux'"));
     expect(gateway[0].run).toMatch(
