@@ -27,7 +27,9 @@ OpenClaw에서 DocWen으로 문서를 검사하고 파일을 변환하며 PDF와
 
 3. **플러그인에 DocWen 경로를 지정하세요.** `plugins.entries.docwen.config.binaryPath`에 Gateway가 실행되는 컴퓨터에 설치된 DocWenCLI 실행 파일의 절대 경로를 지정하세요.
 
-   OpenClaw의 `full` 프로필에서는 플러그인을 켜면 쓰기 도구도 사용 가능해질 수 있습니다. 읽기 전용으로 쓰려면 [설정 예시](../../openclaw-config.example.json5)의 쓰기 도구 이름을 `tools.deny`에 추가하고 기존 항목은 유지하세요. `docwen_info`를 찾을 수 없다면 [도구 접근 설정(영어)](../technical-details.md#tool-access)을 참고하세요.
+   버전 4는 업그레이드 후에도 `full` 프로필에서도 기본적으로 읽기 전용입니다. 변환만 허용하려면 `plugins.entries.docwen.config.writeTools` 값을 `["docwen_convert"]`로 설정하세요. Gateway의 제한은 계속 적용됩니다.
+
+   읽기 전용으로 쓰려면 [설정 예시](../../openclaw-config.example.json5)의 쓰기 도구 이름을 `tools.deny`에 추가하고 기존 항목은 유지하세요. `docwen_info`를 찾을 수 없다면 [도구 접근 설정(영어)](../technical-details.md#tool-access)을 참고하세요.
 
    `docwen_convert`처럼 쓰기 도구 하나를 켜려면 해당 에이전트에 적용되는 차단 목록에서 그 항목을 제거하세요. 프로필이 해당 도구를 제외한다면 `alsoAllow`로 프로필을 확장하세요. 명시적인 `allow` 목록도 적용된다면 그 목록에도 도구를 추가하세요. 두 키가 모두 필요하다면 서로 다른 설정 범위에 두세요.
 

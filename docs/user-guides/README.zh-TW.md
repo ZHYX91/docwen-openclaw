@@ -27,7 +27,9 @@
 
 3. **設定 DocWen 的位置。** 將 `plugins.entries.docwen.config.binaryPath` 設為 Gateway 電腦上已安裝的 DocWenCLI 的絕對路徑。
 
-   OpenClaw 使用 `full` 設定時，啟用外掛就可能開放寫入工具。若要以唯讀方式使用，請將[設定範例](../../openclaw-config.example.json5)中的寫入工具名稱加入 `tools.deny`，並保留原有項目。若找不到 `docwen_info`，請參閱[工具權限設定（英文）](../technical-details.md#tool-access)。
+   4.0 預設為唯讀，升級後或使用 `full` 設定時也一樣。若只允許轉換，請將 `plugins.entries.docwen.config.writeTools` 設為 `["docwen_convert"]`。Gateway 的權限限制仍然有效。
+
+   若要以唯讀方式使用，請將[設定範例](../../openclaw-config.example.json5)中的寫入工具名稱加入 `tools.deny`，並保留原有項目。若找不到 `docwen_info`，請參閱[工具權限設定（英文）](../technical-details.md#tool-access)。
 
    若要開放單一寫入工具（例如 `docwen_convert`），先從該代理程式適用的拒絕清單移除該項目。如果工具受到 profile 限制，請用 `alsoAllow` 擴充 profile。如果代理程式還受明確的 `allow` 清單限制，也要將工具加入該清單。需要兩個鍵時，請分別設定在不同層。
 

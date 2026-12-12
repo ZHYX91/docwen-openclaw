@@ -104,6 +104,16 @@ def capability_index(result):
 
 
 def observe_round_trip(url, token, work, core_version, *, evidence_dir=None):
+    # The full profile exposes this optional tool, but no plugin grant permits it.
+    denied_output = work / "denied-merge"
+    denied = invoke(url, token, "docwen_merge_pdfs", {
+        "inputs": [{"file": str(work / name), "kind": "resource", "role": "source",
+                    "logicalPath": name} for name in ("not-read-1.pdf", "not-read-2.pdf")],
+        "outputDir": str(denied_output),
+    }, expect_failure=True)
+    assert denied["error"] == {"code": "docwen_write_not_authorized"}, denied
+    assert denied["publication"]["state"] == "not_published" and not denied_output.exists()
+    assert denied["diagnostic_summary"]["recovery_action"] == "review_write_permissions"
     info = invoke(url, token, "docwen_info", {})
     assert info["server"]["version"] == core_version
     protocol = info["machine_protocol"]
@@ -583,6 +593,7 @@ def verify(candidate, core, core_version, *, source_integration=False, evidence_
             }}},
             "plugins": {"allow": ["docwen"], "entries": {"docwen": {"enabled": True, "config": {
                 "binaryPath": str(core), "language": "en_US", "readTimeoutMs": 30000, "writeTimeoutMs": 120000,
+                "writeTools": ["docwen_convert", "docwen_number_markdown", "docwen_split_pdf", "docwen_validate_docx"],
             }}}},
             "tools": {"profile": "full", "toolSearch": False, "alsoAllow": sorted(read_tools)},
         }), encoding="utf-8")

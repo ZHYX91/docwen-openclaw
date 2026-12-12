@@ -59,7 +59,7 @@ describe("DocWen binary path", () => {
         await executeDocWenTool(
           "docwen_number_markdown",
           { file: join(root, "report.md"), operation: "add", outputDir: "\\result" },
-          { binaryPath },
+          { writeTools: ["docwen_number_markdown"], binaryPath },
         ),
       ).toMatchObject({ status: "failed", error: { code: "docwen_path_not_absolute" } });
     },
@@ -106,7 +106,7 @@ describe("DocWen binary path", () => {
   it.each(["docwen_info", "docwen_convert"])(
     "returns an actionable configuration error from %s",
     async (toolName) => {
-      const result = await executeDocWenTool(toolName, {}, {});
+      const result = await executeDocWenTool(toolName, {}, { writeTools: ["docwen_convert"] });
       expect(result).toMatchObject({
         status: "failed",
         error: {

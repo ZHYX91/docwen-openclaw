@@ -6,6 +6,7 @@ function register(category: string, action: string, codes: readonly string[]): v
   for (const code of codes) LOCAL_FAILURES[code] = { category, action };
 }
 
+register("permission", "review_write_permissions", ["docwen_write_not_authorized"]);
 register("invalid_request", "check_inputs", [
   "docwen_invalid_parameter",
   "docwen_invalid_input_role",

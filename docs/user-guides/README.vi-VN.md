@@ -27,7 +27,9 @@ Trước khi sử dụng plugin này, hãy cài riêng **DocWen 0.24.2 trở lê
 
 3. **Chỉ cho plugin biết vị trí DocWen.** Đặt `plugins.entries.docwen.config.binaryPath` thành đường dẫn tuyệt đối tới tệp thực thi DocWenCLI đã cài trên máy chạy Gateway.
 
-   Với hồ sơ `full` của OpenClaw, các công cụ ghi có thể dùng được ngay khi bật plugin. Để dùng DocWen ở chế độ chỉ đọc, hãy thêm tên các công cụ ghi trong [cấu hình mẫu](../../openclaw-config.example.json5) vào `tools.deny` và giữ lại các mục hiện có. Nếu không thấy `docwen_info`, hãy xem [cài đặt quyền truy cập công cụ (tiếng Anh)](../technical-details.md#tool-access).
+   Phiên bản 4 mặc định chỉ cho phép đọc, kể cả sau khi nâng cấp hoặc khi dùng hồ sơ `full`. Để chỉ cho phép chuyển đổi, đặt `plugins.entries.docwen.config.writeTools` thành `["docwen_convert"]`. Các hạn chế của Gateway vẫn có hiệu lực.
+
+   Để dùng DocWen ở chế độ chỉ đọc, hãy thêm tên các công cụ ghi trong [cấu hình mẫu](../../openclaw-config.example.json5) vào `tools.deny` và giữ lại các mục hiện có. Nếu không thấy `docwen_info`, hãy xem [cài đặt quyền truy cập công cụ (tiếng Anh)](../technical-details.md#tool-access).
 
    Để bật một công cụ ghi cụ thể như `docwen_convert`, hãy bỏ mục tương ứng khỏi danh sách chặn áp dụng cho tác nhân. Nếu hồ sơ loại trừ công cụ, hãy mở rộng hồ sơ bằng `alsoAllow`. Nếu còn có danh sách `allow` áp dụng cho tác nhân, hãy thêm công cụ vào danh sách đó. Khi cần cả hai khóa, hãy đặt chúng ở hai phạm vi cấu hình khác nhau.
 

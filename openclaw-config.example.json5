@@ -6,6 +6,9 @@
         config: {
           binaryPath: "C:\\Program Files\\DocWen\\DocWenCLI.exe",
           language: "auto",
+          // Missing or empty keeps DocWen read-only, even under the full profile.
+          // For conversion only, use ["docwen_convert"] and review its Gateway policy below.
+          writeTools: [],
           readTimeoutMs: 30000,
           writeTimeoutMs: 600000,
         },

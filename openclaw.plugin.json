@@ -10,6 +10,22 @@
   "configSchema": {
     "type": "object",
     "properties": {
+      "writeTools": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "docwen_convert",
+            "docwen_validate_docx",
+            "docwen_number_markdown",
+            "docwen_merge_pdfs",
+            "docwen_split_pdf",
+            "docwen_merge_tables",
+            "docwen_merge_images_to_tiff"
+          ]
+        },
+        "uniqueItems": true,
+        "default": []
+      },
       "binaryPath": {
         "type": "string",
         "minLength": 1

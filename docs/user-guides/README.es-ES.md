@@ -27,7 +27,9 @@ Instala **DocWen 0.24.2 o posterior** por separado antes de usar este plugin. [D
 
 3. **Indica al plugin dónde está DocWen.** Pon en `plugins.entries.docwen.config.binaryPath` la ruta absoluta del ejecutable DocWenCLI instalado en el equipo del Gateway.
 
-   Con el perfil `full` de OpenClaw, las herramientas de escritura pueden quedar disponibles en cuanto se activa el plugin. Para usar DocWen en modo de solo lectura, añade a `tools.deny` los nombres de las herramientas de escritura de la [configuración de ejemplo](../../openclaw-config.example.json5) y conserva las entradas existentes. Si `docwen_info` no está disponible, consulta la [configuración de acceso a las herramientas (en inglés)](../technical-details.md#tool-access).
+   La versión 4 se inicia en modo de solo lectura, incluso tras una actualización o con el perfil `full`. Para permitir solo la conversión, establece `plugins.entries.docwen.config.writeTools` en `["docwen_convert"]`. Siguen vigentes las restricciones del Gateway.
+
+   Para usar DocWen en modo de solo lectura, añade a `tools.deny` los nombres de las herramientas de escritura de la [configuración de ejemplo](../../openclaw-config.example.json5) y conserva las entradas existentes. Si `docwen_info` no está disponible, consulta la [configuración de acceso a las herramientas (en inglés)](../technical-details.md#tool-access).
 
    Para habilitar una herramienta de escritura concreta, como `docwen_convert`, retira su entrada de la lista de bloqueo que se aplica al agente. Si el perfil excluye la herramienta, amplía el perfil con `alsoAllow`. Si también se aplica una lista `allow` explícita, añade la herramienta a esa lista. Si necesitas ambas claves, configúralas en ámbitos distintos.
 

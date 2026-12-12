@@ -499,7 +499,11 @@ describe("write tool publication results", () => {
       );
       return task;
     });
-    const result = await executeDocWenTool("docwen_validate_docx", { file, outputDir }, {});
+    const result = await executeDocWenTool(
+      "docwen_validate_docx",
+      { file, outputDir },
+      { writeTools: ["docwen_validate_docx"] },
+    );
     expect(result).toMatchObject({
       status: "failed",
       publication: { state: "not_published" },
@@ -536,7 +540,7 @@ describe("write tool publication results", () => {
           outputDir,
           ...(explicit ? disabledProofreading : {}),
         },
-        {},
+        { writeTools: ["docwen_validate_docx"] },
       );
       expect(result).toMatchObject({
         status: "failed",
@@ -559,7 +563,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file, operation: "add", outputDir },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
     );
     expect(result).toMatchObject({
       status: "failed",
@@ -583,7 +587,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file, operation: "add", outputDir },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
     );
     expect(result).toMatchObject({ status: "success", publication: { state: "published" } });
     await expect(readFile(path.join(outputDir, "result.md"), "utf8")).resolves.toBe("# 1. Result\n");
@@ -608,7 +612,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file, operation: "add", outputDir },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
     );
     expect(result).toMatchObject({
       status: "failed",
@@ -636,7 +640,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file, operation: "add", outputDir },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
     );
     expect(result).toMatchObject({
       status: "failed",
@@ -667,7 +671,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file, operation: "add", outputDir },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
     );
     expect(result).toMatchObject({
       status: "failed",
@@ -706,7 +710,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file, operation: "add", outputDir },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
     );
     expect(result).toMatchObject({
       status: "failed",
@@ -725,7 +729,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file, operation: "add", outputDir },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
     );
     expect(result).toMatchObject({
       status: "failed",
@@ -776,7 +780,11 @@ describe("write tool publication results", () => {
       throw new DocWenMachineError("probe_stop", "planned");
     });
 
-    const result = await executeDocWenTool("docwen_split_pdf", { file, pages: "1", outputDir }, {});
+    const result = await executeDocWenTool(
+      "docwen_split_pdf",
+      { file, pages: "1", outputDir },
+      { writeTools: ["docwen_split_pdf"] },
+    );
 
     expect(plannedKind).toBe("resource");
     expect(result).toMatchObject({ status: "failed", error: { code: "unknown" } });
@@ -794,7 +802,11 @@ describe("write tool publication results", () => {
       const source = structuredClone(peerBundle);
       if (!matching) source.artifacts[1]!.media_type = "text/markdown";
       const listStaging = returnBundle(source);
-      const result = await executeDocWenTool("docwen_split_pdf", { file, pages: "1,2", outputDir }, {});
+      const result = await executeDocWenTool(
+        "docwen_split_pdf",
+        { file, pages: "1,2", outputDir },
+        { writeTools: ["docwen_split_pdf"] },
+      );
       await expect(listStaging()).rejects.toMatchObject({ code: "ENOENT" });
       expect(await readFile(file, "utf8")).toBe("original");
       if (!matching) {
@@ -863,7 +875,7 @@ describe("write tool publication results", () => {
         to: "md",
         outputDir,
       },
-      {},
+      { writeTools: ["docwen_convert"] },
     );
     const outputs = source.artifacts.map((artifact) => path.join(outputDir, artifact.logical_path));
     expect(result).toMatchObject({
@@ -883,7 +895,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file, operation: "add", outputDir },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
       controller.signal,
     );
     expect(result).toMatchObject({ status: "failed", publication: { state: "not_published" } });
@@ -902,7 +914,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file, operation: "add", outputDir },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
     );
     expect(result).toMatchObject({ status: "failed", publication: { state: "not_published" } });
     expect(await readFile(path.join(outputDir, "other.txt"), "utf8")).toBe("other writer");
@@ -975,7 +987,7 @@ describe("write tool publication results", () => {
           outputDir,
           proofread: disabledProofreading,
         },
-        {},
+        { writeTools: ["docwen_convert"] },
       );
       expect(result).toMatchObject({
         status: "warning",
@@ -1036,7 +1048,7 @@ describe("write tool publication results", () => {
       const result = await executeDocWenTool(
         "docwen_number_markdown",
         { file, operation: "add", outputDir },
-        {},
+        { writeTools: ["docwen_number_markdown"] },
       );
       expect(result).toMatchObject({
         status: "warning",
@@ -1073,7 +1085,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file, operation: "add", outputDir },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
     );
     expect(result).toMatchObject({
       status: "success",
@@ -1095,7 +1107,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file, operation: "add", outputDir: path.join(path.dirname(file), "result") },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
     );
     expect(result).toMatchObject({
       status: "failed",
@@ -1112,7 +1124,7 @@ describe("write tool publication results", () => {
     const result = await executeDocWenTool(
       "docwen_number_markdown",
       { file: await input(), operation: "add" },
-      {},
+      { writeTools: ["docwen_number_markdown"] },
     );
     expect(result).toMatchObject({
       status: "failed",

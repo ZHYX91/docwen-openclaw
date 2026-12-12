@@ -1,4 +1,5 @@
-import { Type } from "typebox";
+import { Type, type TSchema } from "typebox";
+import { isOptionalTool, type DocWenToolName } from "./catalog.js";
 import type { DefineToolPluginOptions, ToolPluginExecutionContext } from "openclaw/plugin-sdk/tool-plugin";
 
 import type { docwenConfigSchema, DocWenPluginConfig } from "../config.js";
@@ -62,12 +63,21 @@ const typedInputValue = () =>
     ),
   ]);
 
-function execute(toolName: string) {
-  return (params: object, config: DocWenPluginConfig, context: ToolPluginExecutionContext) =>
-    executeDocWenTool(toolName, params as Record<string, unknown>, config, context.signal);
-}
-
-export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
+export function defineDocWenTools(register: DefineTool): DefinedTool[] {
+  function tool(definition: {
+    name: DocWenToolName;
+    label: string;
+    description: string;
+    parameters: TSchema;
+  }) {
+    const { name } = definition;
+    return register({
+      ...definition,
+      optional: isOptionalTool(name),
+      execute: (params: unknown, config: DocWenPluginConfig, context: ToolPluginExecutionContext) =>
+        executeDocWenTool(name, params as Record<string, unknown>, config, context.signal),
+    });
+  }
   return [
     tool({
       name: "docwen_info",
@@ -85,7 +95,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         },
         { additionalProperties: false },
       ),
-      execute: execute("docwen_info"),
     }),
     tool({
       name: "docwen_inspect",
@@ -93,7 +102,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
       description:
         "Identify a file's format without changing it. Use docwen_info to check conversion availability.",
       parameters: Type.Object({ file: pathValue() }, { additionalProperties: false }),
-      execute: execute("docwen_inspect"),
     }),
     tool({
       name: "docwen_resources",
@@ -113,7 +121,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         },
         { additionalProperties: false },
       ),
-      execute: execute("docwen_resources"),
     }),
     tool({
       name: "docwen_validate_markdown",
@@ -129,7 +136,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         },
         { additionalProperties: false },
       ),
-      execute: execute("docwen_validate_markdown"),
     }),
     tool({
       name: "docwen_convert",
@@ -169,8 +175,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         },
         { additionalProperties: false },
       ),
-      optional: true,
-      execute: execute("docwen_convert"),
     }),
     tool({
       name: "docwen_validate_docx",
@@ -185,8 +189,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         },
         { additionalProperties: false },
       ),
-      optional: true,
-      execute: execute("docwen_validate_docx"),
     }),
     tool({
       name: "docwen_number_markdown",
@@ -202,8 +204,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         },
         { additionalProperties: false },
       ),
-      optional: true,
-      execute: execute("docwen_number_markdown"),
     }),
     tool({
       name: "docwen_merge_pdfs",
@@ -216,8 +216,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         },
         { additionalProperties: false },
       ),
-      optional: true,
-      execute: execute("docwen_merge_pdfs"),
     }),
     tool({
       name: "docwen_split_pdf",
@@ -237,8 +235,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         },
         { additionalProperties: false },
       ),
-      optional: true,
-      execute: execute("docwen_split_pdf"),
     }),
     tool({
       name: "docwen_merge_tables",
@@ -253,8 +249,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         },
         { additionalProperties: false },
       ),
-      optional: true,
-      execute: execute("docwen_merge_tables"),
     }),
     tool({
       name: "docwen_merge_images_to_tiff",
@@ -269,8 +263,6 @@ export function defineDocWenTools(tool: DefineTool): DefinedTool[] {
         },
         { additionalProperties: false },
       ),
-      optional: true,
-      execute: execute("docwen_merge_images_to_tiff"),
     }),
   ];
 }

@@ -70,7 +70,17 @@ async function input() {
   await chmod(binaryPath, 0o700);
   const controller = new AbortController();
   controllers.push(controller);
-  return { root, file, controller, config: { binaryPath, readTimeoutMs: 1000, writeTimeoutMs: 1000 } };
+  return {
+    root,
+    file,
+    controller,
+    config: {
+      binaryPath,
+      readTimeoutMs: 1000,
+      writeTimeoutMs: 1000,
+      writeTools: ["docwen_convert" as const, "docwen_number_markdown" as const],
+    },
+  };
 }
 
 function hold(file: string) {

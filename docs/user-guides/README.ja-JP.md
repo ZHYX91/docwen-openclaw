@@ -27,7 +27,9 @@ OpenClaw から DocWen を使って、文書のチェック、ファイルの変
 
 3. **DocWen の場所を指定します。** `plugins.entries.docwen.config.binaryPath` に、Gateway が動作するコンピューターにインストールした DocWenCLI の絶対パスを指定します。
 
-   OpenClaw の `full` プロファイルでは、プラグインを有効にすると書き込みツールも利用できる場合があります。読み取り専用にするには、[設定例](../../openclaw-config.example.json5)の書き込みツール名を `tools.deny` に追加し、既存の項目も残してください。`docwen_info` が見つからない場合は、[ツールのアクセス設定（英語）](../technical-details.md#tool-access)を参照してください。
+   バージョン 4 は、アップグレード後も `full` プロファイルでも、既定では読み取り専用です。変換のみを許可するには `plugins.entries.docwen.config.writeTools` を `["docwen_convert"]` に設定します。Gateway の制限も引き続き適用されます。
+
+   読み取り専用にするには、[設定例](../../openclaw-config.example.json5)の書き込みツール名を `tools.deny` に追加し、既存の項目も残してください。`docwen_info` が見つからない場合は、[ツールのアクセス設定（英語）](../technical-details.md#tool-access)を参照してください。
 
    `docwen_convert` などの書き込みツールを一つだけ有効にするには、エージェントに適用される拒否リストからその項目を削除します。プロファイルで除外されている場合は、`alsoAllow` を使ってプロファイルに追加します。明示的な `allow` リストも適用される場合は、そちらにも追加してください。両方のキーが必要な場合は別々の設定範囲で使います。
 

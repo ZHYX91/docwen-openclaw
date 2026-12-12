@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 import { getToolPluginMetadata } from "openclaw/plugin-sdk/tool-plugin";
 import { Check } from "typebox/value";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import plugin from "./index.js";
 import { READ_TOOL_NAMES, TOOL_NAMES, WRITE_TOOL_NAMES } from "./tools/catalog.js";
@@ -22,11 +22,47 @@ describe("package and manifest contracts", () => {
       configSchema: { required?: string[]; properties: Record<string, unknown> };
     };
     expect(manifest.contracts.tools).toEqual(TOOL_NAMES);
+    expect(manifest.configSchema).toEqual(getToolPluginMetadata(plugin)?.configSchema);
+    expect(manifest.configSchema.properties.writeTools).toMatchObject({
+      default: [],
+      uniqueItems: true,
+      items: { enum: WRITE_TOOL_NAMES },
+    });
     expect(manifest.configSchema.required ?? []).not.toContain("binaryPath");
     expect(manifest.configSchema.properties.binaryPath).toEqual({ type: "string", minLength: 1 });
     expect(Object.keys(manifest.toolMetadata)).toEqual(TOOL_NAMES);
     for (const name of READ_TOOL_NAMES) expect(manifest.toolMetadata[name]).toEqual({ replaySafe: true });
     for (const name of WRITE_TOOL_NAMES) expect(manifest.toolMetadata[name]).toEqual({ optional: true });
+  });
+
+  it("checks individual grants even when the SDK exposes all optional tools", async () => {
+    type PluginApi = Parameters<typeof plugin.register>[0];
+    const args = {
+      inputs: [{ file: "/inputs/one.md", kind: "document", role: "source", logicalPath: "one.md" }],
+      to: "docx",
+      outputDir: "/outputs/export",
+    };
+    for (const [pluginConfig, expected] of [
+      [{}, "docwen_write_not_authorized"],
+      [{ language: "zh_CN", readTimeoutMs: 1000 }, "docwen_write_not_authorized"],
+      [{ writeTools: ["docwen_validate_docx"] }, "docwen_write_not_authorized"],
+      [{ writeTools: ["docwen_convert"] }, "docwen_binary_path_required"],
+    ] as const) {
+      const registerTool = vi.fn<PluginApi["registerTool"]>();
+      const before = JSON.stringify(pluginConfig);
+      plugin.register({ pluginConfig, registerTool } as unknown as PluginApi);
+      const call = registerTool.mock.calls.find(
+        ([tool]) => "execute" in tool && tool.name === "docwen_convert",
+      );
+      const tool = call?.[0];
+      if (!tool || !("execute" in tool)) throw new Error("Missing SDK conversion tool");
+      const result = await tool.execute("check-access", args);
+      expect(result.details).toMatchObject({
+        error: { code: expected },
+        publication: { state: "not_published" },
+      });
+      expect(JSON.stringify(pluginConfig)).toBe(before);
+    }
   });
 
   it("uses the repository root as the package root", () => {
@@ -97,6 +133,8 @@ describe("package and manifest contracts", () => {
         expect(examples, locale).toContain(fact);
       }
       for (const fact of [
+        "plugins.entries.docwen.config.writeTools",
+        '["docwen_convert"]',
         pkg.openclaw.compat.pluginApi,
         "convert.markdown_source.to_docx",
         "docwen_info",

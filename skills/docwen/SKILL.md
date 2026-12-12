@@ -27,7 +27,7 @@ In Code Mode, choose an ID from the overview’s `capabilities` array and fetch 
 
 ## Write safety
 
-These optional tools write their results to a new output folder.
+These optional tools write their results to a new output folder. Each needs both an explicit plugin grant in `plugins.entries.docwen.config.writeTools` and permission under the current Gateway policy. If the recovery action is `review_write_permissions`, tell the user which tool was denied. Leave settings unchanged and stop the write. Do not substitute another tool or retry automatically.
 
 - `docwen_convert`
 - `docwen_validate_docx`

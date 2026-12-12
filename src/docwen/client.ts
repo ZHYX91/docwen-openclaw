@@ -16,7 +16,7 @@ import {
   ProofreadError,
   type ProofreadChecks,
 } from "../machine-runtime/index.js";
-import type { DocWenPluginConfig } from "../config.js";
+import { canWrite, type DocWenPluginConfig } from "../config.js";
 import { WRITE_TOOL_NAMES } from "../tools/catalog.js";
 import {
   DocWenMachineError,
@@ -160,6 +160,12 @@ export async function executeDocWenTool(
   );
   try {
     operation.signal.throwIfAborted();
+    if (writes && !canWrite(config, toolName)) {
+      throw new DocWenMachineError(
+        "docwen_write_not_authorized",
+        "This tool requires an explicit writeTools grant.",
+      );
+    }
     return await executeTool(toolName, params, config, operation.signal);
   } catch (error) {
     const warnings = error instanceof OutputPublicationError ? error.publication.warnings : [];

@@ -27,7 +27,9 @@
 
 3. **告诉插件 DocWen 装在哪里。** 把 `plugins.entries.docwen.config.binaryPath` 设为 Gateway 电脑上已安装的 DocWenCLI 的绝对路径。
 
-   OpenClaw 使用 `full` 配置时，启用插件就可能开放写入工具。如果只想检查文件，把[配置示例](../../openclaw-config.example.json5)中的写入工具名称加入 `tools.deny`，保留原有的拒绝项。若找不到 `docwen_info`，请查看[工具权限设置（英文）](../technical-details.md#tool-access)。
+   4.0 默认只读，升级后或使用 `full` 配置时也一样。若只允许转换，请将 `plugins.entries.docwen.config.writeTools` 设为 `["docwen_convert"]`。Gateway 的权限限制仍然生效。
+
+   如果只想检查文件，把[配置示例](../../openclaw-config.example.json5)中的写入工具名称加入 `tools.deny`，保留原有的拒绝项。若找不到 `docwen_info`，请查看[工具权限设置（英文）](../technical-details.md#tool-access)。
 
    要开放某一个写入工具，例如 `docwen_convert`，先从该智能体适用的拒绝列表中移除这一项。如果当前配置档（`profile`）没有包含这个工具，用 `alsoAllow` 加进去。如果还有显式的 `allow` 列表限制，也要把工具加到该列表。需要两个键时，把它们放在不同层。
 

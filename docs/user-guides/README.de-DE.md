@@ -27,7 +27,9 @@ Installieren Sie **DocWen 0.24.2 oder neuer** separat, bevor Sie dieses Plugin v
 
 3. **Den Pfad zu DocWen eintragen.** Setzen Sie `plugins.entries.docwen.config.binaryPath` auf den absoluten Pfad zur installierten DocWenCLI-Datei auf dem Gateway-Computer.
 
-   Mit dem OpenClaw-Profil `full` können die schreibenden Werkzeuge schon nach dem Aktivieren des Plugins verfügbar sein. Für reinen Lesezugriff ergänzen Sie die Namen der schreibenden Werkzeuge aus der [Beispielkonfiguration](../../openclaw-config.example.json5) in `tools.deny` und behalten die vorhandenen Einträge bei. Falls `docwen_info` nicht verfügbar ist, siehe [Werkzeugzugriff (Englisch)](../technical-details.md#tool-access).
+   Version 4 startet auch nach einem Upgrade und mit dem Profil `full` im Lesemodus. Um nur die Konvertierung zu erlauben, setzen Sie `plugins.entries.docwen.config.writeTools` auf `["docwen_convert"]`. Die Beschränkungen des Gateways gelten weiterhin.
+
+   Für reinen Lesezugriff ergänzen Sie die Namen der schreibenden Werkzeuge aus der [Beispielkonfiguration](../../openclaw-config.example.json5) in `tools.deny` und behalten die vorhandenen Einträge bei. Falls `docwen_info` nicht verfügbar ist, siehe [Werkzeugzugriff (Englisch)](../technical-details.md#tool-access).
 
    Wenn Sie ein einzelnes schreibendes Werkzeug wie `docwen_convert` freigeben möchten, entfernen Sie seinen Eintrag aus der für den Agenten geltenden Sperrliste. Falls das Profil das Werkzeug ausschließt, erweitern Sie das Profil mit `alsoAllow`. Falls zusätzlich eine explizite `allow`-Liste gilt, ergänzen Sie das Werkzeug auch dort. Verteilen Sie die beiden Schlüssel bei Bedarf auf unterschiedliche Geltungsbereiche.
 

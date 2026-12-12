@@ -6,16 +6,25 @@ This reference explains the implementation and safety boundaries behind the shor
 
 Put these settings under `plugins.entries.docwen.config`.
 
-| Setting          | Default            | Purpose                                                                                  |
-| ---------------- | ------------------ | ---------------------------------------------------------------------------------------- |
-| `binaryPath`     | Must be configured | Full path to `DocWenCLI.exe` on Windows or `DocWenCLI` on Linux, on the Gateway computer |
-| `language`       | `auto`             | Language requested from the installed DocWen                                             |
-| `readTimeoutMs`  | `30000`            | Time limit for read requests, in milliseconds                                            |
-| `writeTimeoutMs` | `600000`           | Overall time limit for preparing and running a document task, in milliseconds            |
+| Setting          | Default            | Purpose                                                                                           |
+| ---------------- | ------------------ | ------------------------------------------------------------------------------------------------- |
+| `writeTools`     | `[]`               | Exact names of permitted write tools. Duplicate entries, wildcards and unknown names are invalid. |
+| `binaryPath`     | Must be configured | Full path to `DocWenCLI.exe` on Windows or `DocWenCLI` on Linux, on the Gateway computer          |
+| `language`       | `auto`             | Language requested from the installed DocWen                                                      |
+| `readTimeoutMs`  | `30000`            | Time limit for read requests, in milliseconds                                                     |
+| `writeTimeoutMs` | `600000`           | Overall time limit for preparing and running a document task, in milliseconds                     |
 
 Both time limits accept values from `1000` to `1800000`. With `language: "auto"`, the plugin omits the task locale and DocWen uses its independently saved output language. To request another output language, use a code accepted by the [configuration schema](../src/config.ts) and included in your DocWen installation; for example, Arabic uses `ar_SA`. Explicit language applies only to task options that support it; it does not translate document body text, follow the Core UI language, or change a selected template's stable ID. Resource display names may be localized independently. The plugin's OpenClaw tool labels and descriptions remain in English.
 
-### Tool access
+### Upgrade and recovery
+
+Version 4 reads the same `binaryPath`, `language`, `readTimeoutMs` and `writeTimeoutMs` as 3.1.5. Existing settings remain in OpenClaw. The plugin does not rewrite them. An omitted or empty `writeTools` list blocks every write, including new tools added after installation. Existing host permissions alone cannot grant writes.
+
+Before upgrading, keep a private copy of the plugin entry, applicable Gateway policies and installed plugin version. Use OpenClaw’s configuration interface to review only `plugins.entries.docwen.config`. Preserve unrelated settings. If validation fails, keep the original values and correct the invalid field before continuing. Check the connection with `docwen_info` and test one authorized write to a new directory. If the plugin reports `docwen_write_not_authorized`, review the exact name and the agent’s policy. No output was created.
+
+For rollback, disable the plugin and retain the current settings and any new outputs separately. Restore the matching 3.1.5 plugin entry and package, omitting the version 4 field `writeTools`. Confirm the Gateway denies every unwanted write before enabling 3.1.5 again. That version relies on host policy for write permissions.
+
+## Tool access
 
 OpenClaw 2026.10.5 local setup sets `tools.profile` to `"full"` when no profile is configured. An explicit `full` profile selects optional tools from enabled plugins, including DocWen's write tools. OpenClaw's remaining tool policies still apply. See [OpenClaw's tool policy reference](https://docs.openclaw.ai/gateway/config-tools/tool-policy).
 
@@ -25,7 +34,7 @@ The read-only tools are `docwen_info`, `docwen_inspect`, `docwen_resources`, and
 
 For example, if the `reports` agent uses a restricted profile and has no `allow` key at its own tool scope, append `docwen_info` to the existing `tools.allow` list and add it to `agents.entries.reports.tools.alsoAllow`. This grants the tool at both layers while preserving the profile and existing list entries.
 
-To open one write tool, remove its entry from the deny list that applies to the agent and keep the other write-tool denies. Use the same profile and allow-list steps for that tool if those filters still exclude it. Any other rule that denies the tool continues to take precedence.
+To authorize conversion only, set `plugins.entries.docwen.config.writeTools` to `["docwen_convert"]`. This grant applies to agents whose Gateway policies permit that tool. To open one write tool at the Gateway, remove its entry from the deny list that applies to the agent and keep the other write-tool denies. Use the same profile and allow-list steps for that tool if those filters still exclude it. Any other rule that denies the tool continues to take precedence.
 
 ## Process, protocol and filesystem boundaries
 

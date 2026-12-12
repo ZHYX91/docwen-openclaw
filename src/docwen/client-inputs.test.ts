@@ -97,7 +97,11 @@ it.each([
   ["expanded ranges exceed the limit", "1-100000,1"],
   ["overlapping ranges", "1-3,3"],
 ])("rejects PDF page selection before Machine work when %s", async (_, pages) => {
-  const result = await executeDocWenTool("docwen_split_pdf", { file: "placeholder.pdf", pages }, {});
+  const result = await executeDocWenTool(
+    "docwen_split_pdf",
+    { file: "placeholder.pdf", pages },
+    { writeTools: ["docwen_split_pdf"] },
+  );
   expect(result).toMatchObject({
     error: { code: "docwen_invalid_pages" },
     diagnostic_summary: { recovery_action: "check_pdf_pages" },
@@ -118,7 +122,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
         outputDir: path.join(path.dirname(file), "result"),
         to: "docx",
       },
-      {},
+      { writeTools: ["docwen_convert"] },
     );
     expect(result).toMatchObject({
       error: { code: "docwen_capability_unsupported" },
@@ -155,7 +159,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
           to: "docx",
           outputDir: path.join(path.dirname(file), "result"),
         },
-        {},
+        { writeTools: ["docwen_convert"] },
       );
 
       if (available) {
@@ -189,7 +193,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
         outputDir: path.join(path.dirname(file), "result"),
         proofread: { enableSymbolCorrection: enabled },
       },
-      {},
+      { writeTools: ["docwen_convert"] },
     );
     expect(mocks.planned).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -213,7 +217,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
         outputDir: path.join(path.dirname(file), "result"),
         proofread,
       },
-      {},
+      { writeTools: ["docwen_convert"] },
     );
     expect(result).toMatchObject({ status: "failed", error: { code } });
     expect(mocks.planned).not.toHaveBeenCalled();
@@ -239,7 +243,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
         outputDir: path.join(path.dirname(file), "result"),
         proofread: {},
       },
-      {},
+      { writeTools: ["docwen_convert"] },
     );
     expect(result).toMatchObject({ status: "failed", error: { code: "docwen_option_unsupported" } });
     expect(mocks.planned).not.toHaveBeenCalled();
@@ -278,7 +282,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
           outputDir: path.join(path.dirname(file), "review"),
           enableSymbolCorrection: false,
         },
-        {},
+        { writeTools: ["docwen_validate_docx"] },
       );
       if (availability === "available") {
         expect(mocks.planned).toHaveBeenCalledWith(
@@ -351,7 +355,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
           template,
           outputDir: path.join(path.dirname(file), "result"),
         },
-        {},
+        { writeTools: ["docwen_convert"] },
       );
       if (allowed) {
         expect(mocks.planned).toHaveBeenCalledWith(
@@ -378,7 +382,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
           to: "md",
           outputDir: path.join(path.dirname(file), "result"),
         },
-        {},
+        { writeTools: ["docwen_convert"] },
       );
 
       expect(mocks.planned).toHaveBeenCalledWith(
@@ -498,7 +502,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
             to: "md",
             outputDir: path.join(path.dirname(file), "result"),
           },
-          {},
+          { writeTools: ["docwen_convert"] },
         ),
       ).toMatchObject({
         status: "failed",
@@ -558,7 +562,7 @@ describe("formats advertised by DocWen Machine capabilities", () => {
           optimization: "gongwen",
           outputDir: path.join(path.dirname(file), "result"),
         },
-        {},
+        { writeTools: ["docwen_convert"] },
       );
 
       if (availability === "available") {
