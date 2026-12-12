@@ -59,24 +59,29 @@ describe("plugin archive used by the acceptance wrapper", () => {
       'import { Buffer } from "node:buffer";',
       'import { createHash } from "node:crypto";',
       'import { readFileSync, writeFileSync } from "node:fs";',
-      'import { join } from "node:path";',
+      'import { basename, join } from "node:path";',
       'import process from "node:process";',
       'const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");',
-      'export async function runDocWenMachineQuery() { return { result: { capabilities: [{operation:"convert",input_shape:{slots:[{role:"source",media_types:["text/markdown"]}]}}] } }; }',
+      'const version = stage => process.env.ARCHIVE_MISMATCH_STAGE === stage ? "0.24.3" : "0.24.2";',
+      'export async function runDocWenMachineQuery() { return { initialize: {server:{version:version("initialize")}}, result: { capabilities: [{operation:"convert",input_shape:{slots:[{role:"source",media_types:["text/markdown"]}]}}] } }; }',
       "export async function runDocWenMachineTask({ request }) {",
       "  writeFileSync(process.env.ARCHIVE_CLIENT_TEST_MARKER, JSON.stringify({ module: import.meta.url, profile: process.env.DOCWEN_DATA_DIR, config: process.env.DOCWEN_CONFIG_DIR ?? null }));",
       '  const markdown = request.capability_id === "convert.docx.to_markdown";',
-      "  if (!markdown) {",
+      '  const docx = Buffer.from("synthetic DOCX for wrapper test");',
+      "  if (markdown) {",
+      "    const input = request.inputs[0];",
+      '    if (basename(input.locator.path) !== "round-trip.docx" || !readFileSync(input.locator.path).equals(docx) || input.sha256 !== hash(docx) || input.size_bytes !== docx.length) throw new Error("DOCX round trip needs the verified bytes under a DOCX filename");',
+      "  } else {",
       "    const neutral = JSON.parse(readFileSync(request.inputs[0].locator.path));",
       "    for (const resource of neutral.document.resources) {",
-      '      if (hash(Buffer.from(resource.content_base64, "base64")) !== resource.sha256) throw new Error("resource integrity mismatch");',
+      '      if (hash(Buffer.from(resource.content_base64, "base64")) !== resource.sha256) throw Object.assign(new Error("resource integrity mismatch"), {code:"docwen_machine_remote:docwen.resolved_document.invalid", details:{phase:"task/failed"}});',
       "    }",
       "  }",
-      '  const bytes = Buffer.from(markdown ? "Architecture ^h-7f3a\\nFigure: System overview ^system-overview" : "synthetic DOCX for wrapper test");',
+      '  const bytes = markdown ? Buffer.from("Architecture ^h-7f3a\\nFigure: System overview ^system-overview") : docx;',
       '  const locator = markdown ? "output.md" : "output.docx";',
-      "  const absolutePath = join(request.output.staging_root.path, locator);",
+      '  const absolutePath = join(request.output.staging_root.path, "capture-synthetic");',
       "  writeFileSync(absolutePath, bytes);",
-      '  return { progress: [{}], bundle: { artifacts: [{ kind: "document", media_type: markdown ? "text/markdown" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document", locator, absolutePath, size_bytes: bytes.length, sha256: hash(bytes) }] } };',
+      '  return { progress: [{}], bundle: { producer: { product_version: version(markdown ? "markdown" : "docx") }, artifacts: [{ kind: "document", media_type: markdown ? "text/markdown" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document", locator, absolutePath, size_bytes: bytes.length, sha256: hash(bytes) }] } };',
       "}",
     ].join("\n");
     const contentsByPath = new Map([
@@ -104,6 +109,11 @@ describe("plugin archive used by the acceptance wrapper", () => {
       runPackageAcceptance({ ...runnerEnvironment, DOCWEN_PLUGIN_CANDIDATE_DIR: undeclared }),
     ).rejects.toThrow("plugin_acceptance_runtime_dependencies_mismatch");
     await expect(readFile(marker)).rejects.toMatchObject({ code: "ENOENT" });
+    for (const stage of ["initialize", "docx", "markdown"]) {
+      await expect(
+        runPackageAcceptance({ ...runnerEnvironment, ARCHIVE_MISMATCH_STAGE: stage }),
+      ).rejects.toThrow("docwen_acceptance_failed:1");
+    }
     await runPackageAcceptance(runnerEnvironment);
     const observed = JSON.parse(await readFile(marker, "utf8"));
     const archivedModule = fileURLToPath(observed.module);
@@ -125,7 +135,7 @@ async function candidateEnvironment() {
     DOCWEN_TEST_BINARY: binaryPath,
     DOCWEN_TEST_SHA256: createHash("sha256").update(contents).digest("hex"),
     DOCWEN_TEST_SIZE_BYTES: String(contents.length),
-    DOCWEN_TEST_VERSION: "0.12.0",
+    DOCWEN_TEST_VERSION: "0.24.2",
   };
 }
 
@@ -137,7 +147,7 @@ describe("packaged DocWen acceptance identity", () => {
     expect(candidate.binaryPath).toBe(await realpath(environment.DOCWEN_TEST_BINARY));
     expect(candidate.sha256).toBe(environment.DOCWEN_TEST_SHA256);
     expect(candidate.sizeBytes).toBe(Number(environment.DOCWEN_TEST_SIZE_BYTES));
-    expect(candidate.productVersion).toBe("0.12.0");
+    expect(candidate.productVersion).toBe("0.24.2");
   });
 
   it.each([
@@ -145,7 +155,7 @@ describe("packaged DocWen acceptance identity", () => {
     ["DOCWEN_TEST_SIZE_BYTES", "1", "docwen_acceptance_size_mismatch"],
     ["DOCWEN_TEST_VERSION", "0.10.0", "docwen_acceptance_version_invalid"],
     ["DOCWEN_TEST_VERSION", "0.11.99", "docwen_acceptance_version_invalid"],
-    ["DOCWEN_TEST_VERSION", "0.12.0-rc1", "docwen_acceptance_version_invalid"],
+    ["DOCWEN_TEST_VERSION", "0.24.2-rc1", "docwen_acceptance_version_invalid"],
     ["DOCWEN_TEST_VERSION", "9007199254740992.0.0", "docwen_acceptance_version_invalid"],
   ])("rejects a mismatched %s", async (name, value, message) => {
     const environment = await candidateEnvironment();

@@ -12,7 +12,7 @@ Gateway가 실행되는 컴퓨터의 절대 경로를 사용하세요. `docwen_i
 { "file": "C:\\Documents\\report.docx" }
 ```
 
-새 출력 폴더를 지정한 뒤 `docwen_convert`를 실행하세요. 원본 Word 문서는 그대로 유지됩니다. 기존 출력 폴더와 그 내용을 모두 바꾸려는 경우에만 `overwrite: true`를 사용하세요.
+새 출력 폴더를 지정한 뒤 `docwen_convert`를 실행하세요. 원본 Word 문서는 그대로 유지됩니다. 기존 출력 폴더와 그 내용을 모두 바꾸려는 경우에만
 
 ```json
 {
@@ -64,6 +64,6 @@ Gateway가 실행되는 컴퓨터의 절대 경로를 사용하세요. `docwen_i
 
 저장된 파일은 `output.artifacts`에서 확인할 수 있습니다. Markdown을 옮길 때는 폴더 구조를 유지한 채 이미지도 함께 옮기세요. 동등한 결과 파일이 여러 개면 `output.preferred_artifact`가 `null`일 수 있습니다.
 
-`warning`과 `published`가 함께 표시되면 파일이 이미 저장된 상태입니다. `unconfirmed`가 표시되면 재실행하거나 파일을 삭제하기 전에 반환된 복구 경로를 확인하세요. 문제를 신고할 때는 `diagnostic_summary`만 공유하세요. 전체 결과에 파일 경로나 문서 내용이 포함될 수 있습니다.
+`warning`과 `published`가 함께 표시되면 파일이 이미 저장된 상태입니다. `unconfirmed`가 표시되면 재실행하거나 파일을 삭제하기 전에 반환된 복구 경로를 확인하세요. 문제를 신고할 때는 `diagnostic_summary`만 공유하세요. 출력 또는 복구 경로는 결과에 별도로 표시됩니다.
 
 Linux 컨테이너에서 `docwen_info`가 `docwen_machine_host_unsupported`를 반환하면 Gateway 프로세스가 `/proc`의 자식 프로세스 목록을 읽을 수 있는지 확인하세요. 이 목록을 읽을 수 있는 지원 호스트에서 변환을 실행하세요.

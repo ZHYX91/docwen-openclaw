@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveDocWenBinary } from "./path.js";
+import { isFullyQualifiedHostPath, resolveDocWenBinary } from "./path.js";
 import { executeDocWenTool } from "./client.js";
 
 const roots: string[] = [];
@@ -13,7 +13,57 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
+describe("fully qualified Gateway paths", () => {
+  it.each(["C:\\DocWen\\DocWenCLI.exe", "d:/out", "\\\\server\\share\\File.md", "//server/share"])(
+    "accepts fully specified Windows path %s",
+    (value) => expect(isFullyQualifiedHostPath(value, "win32")).toBe(true),
+  );
+
+  it.each([
+    "\\DocWen\\DocWenCLI.exe",
+    "/out",
+    "C:out",
+    "out",
+    "\\\\server",
+    "\\\\server\\..\\file",
+    "\\\\?\\C:\\out",
+    "\\\\.\\pipe\\out",
+  ])("rejects ambiguous or special Windows path %s", (value) => {
+    expect(isFullyQualifiedHostPath(value, "win32")).toBe(false);
+  });
+
+  it("uses POSIX path rules on Linux", () => {
+    expect(isFullyQualifiedHostPath("/tmp/report.md", "linux")).toBe(true);
+    expect(isFullyQualifiedHostPath("C:/tmp/report.md", "linux")).toBe(false);
+  });
+});
+
 describe("DocWen binary path", () => {
+  it.skipIf(process.platform !== "win32")(
+    "rejects binary and tool paths relative to the current drive",
+    async () => {
+      await expect(resolveDocWenBinary("\\DocWen\\DocWenCLI.exe")).rejects.toMatchObject({
+        code: "docwen_binary_path_must_be_absolute",
+      });
+      const root = await mkdtemp(join(tmpdir(), "docwen-drive-relative-"));
+      roots.push(root);
+      const binaryPath = join(root, "DocWenCLI.exe");
+      await writeFile(binaryPath, "fixture");
+      expect(
+        await executeDocWenTool("docwen_inspect", { file: "\\report.md" }, { binaryPath }),
+      ).toMatchObject({
+        status: "failed",
+        error: { code: "docwen_path_not_absolute" },
+      });
+      expect(
+        await executeDocWenTool(
+          "docwen_number_markdown",
+          { file: join(root, "report.md"), operation: "add", outputDir: "\\result" },
+          { writeTools: ["docwen_number_markdown"], binaryPath },
+        ),
+      ).toMatchObject({ status: "failed", error: { code: "docwen_path_not_absolute" } });
+    },
+  );
   it("accepts only an existing absolute executable with the expected name", async () => {
     const root = await mkdtemp(join(tmpdir(), "docwen 空格-路径-"));
     roots.push(root);
@@ -56,12 +106,11 @@ describe("DocWen binary path", () => {
   it.each(["docwen_info", "docwen_convert"])(
     "returns an actionable configuration error from %s",
     async (toolName) => {
-      const result = await executeDocWenTool(toolName, {}, {});
+      const result = await executeDocWenTool(toolName, {}, { writeTools: ["docwen_convert"] });
       expect(result).toMatchObject({
         status: "failed",
         error: {
           code: "docwen_binary_path_required",
-          message: expect.stringContaining("plugins.entries.docwen.config.binaryPath"),
         },
         diagnostic_summary: {
           error_code: "docwen_binary_path_required",

@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import plugin from "./index.js";
 import { executeDocWenTool } from "./docwen/client.js";
 
-vi.mock("./docwen/client.js", () => ({ executeDocWenTool: vi.fn(async () => "ok") }));
+vi.mock(import("./docwen/client.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  executeDocWenTool: vi.fn(async () => "ok"),
+}));
 
 type PluginApi = Parameters<typeof plugin.register>[0];
 
@@ -20,7 +23,7 @@ function registerTools(config = {}) {
 }
 
 describe("public OpenClaw entry point", () => {
-  it("registers the four read tools and six optional write tools", () => {
+  it("registers the four read tools and seven optional write tools", () => {
     const registrations = registerTools();
     expect(registrations.filter((entry) => !entry.optional).map((entry) => entry.tool.name)).toEqual([
       "docwen_info",
@@ -30,12 +33,48 @@ describe("public OpenClaw entry point", () => {
     ]);
     expect(registrations.filter((entry) => entry.optional).map((entry) => entry.tool.name)).toEqual([
       "docwen_convert",
+      "docwen_validate_docx",
       "docwen_number_markdown",
       "docwen_merge_pdfs",
       "docwen_split_pdf",
       "docwen_merge_tables",
       "docwen_merge_images_to_tiff",
     ]);
+  });
+
+  it("exposes separate copy and export proofreading options through registered tools", () => {
+    const tools = registerTools();
+    const validate = tools.find(({ tool }) => tool.name === "docwen_validate_docx");
+    expect(validate?.optional).toBe(true);
+    const destination = { file: "/inputs/review.docx", outputDir: "/outputs/review" };
+    expect(Check(validate!.tool.parameters, { ...destination, enableSymbolCorrection: false })).toBe(true);
+    expect(Check(validate!.tool.parameters, { file: destination.file })).toBe(false);
+    expect(Check(validate!.tool.parameters, { ...destination, skipCodeBlocks: true })).toBe(false);
+    const convert = tools.find(({ tool }) => tool.name === "docwen_convert")!.tool;
+    const conversion = {
+      inputs: [{ file: "/inputs/note.md", kind: "document", role: "source", logicalPath: "note.md" }],
+      to: "docx",
+      outputDir: "/outputs/export",
+    };
+    expect(Check(convert.parameters, { ...conversion, proofread: { enableSymbolCorrection: false } })).toBe(
+      true,
+    );
+    expect(Check(convert.parameters, { ...conversion, proofread: { enableSymbolCorrection: "false" } })).toBe(
+      false,
+    );
+    expect(Check(convert.parameters, { ...conversion, proofread: { skipCodeBlocks: true } })).toBe(false);
+  });
+
+  it("registers capability lookup as an optional argument on the read-only information tool", async () => {
+    const info = registerTools().find(({ tool }) => tool.name === "docwen_info")!;
+    const args = { capabilityId: "validate.docx" };
+    expect(info.optional).toBe(false);
+    expect(Check(info.tool.parameters, {})).toBe(true);
+    expect(Check(info.tool.parameters, args)).toBe(true);
+    expect(Check(info.tool.parameters, { capabilityId: "" })).toBe(false);
+    expect(Check(info.tool.parameters, { capabilityId: 1 })).toBe(false);
+    await info.tool.execute("info", args);
+    expect(executeDocWenTool).toHaveBeenCalledWith("docwen_info", args, {}, undefined);
   });
 
   it("forwards a registered inspection call, Gateway configuration and caller cancellation", async () => {
@@ -68,12 +107,24 @@ describe("public OpenClaw entry point", () => {
     expect(convertWith([neutral, { ...plan, kind: "document" }])).toBe(false);
   });
 
+  it("requires a new output path and exposes no replacement flags for numbering", () => {
+    const numbering = registerTools().find(({ tool }) => tool.name === "docwen_number_markdown")!.tool;
+    const request = { file: "/inputs/note.md", operation: "add", outputDir: "/results/numbered" };
+    expect(Check(numbering.parameters, request)).toBe(true);
+    expect(Check(numbering.parameters, { file: request.file, operation: "add" })).toBe(false);
+    expect(Check(numbering.parameters, { ...request, inPlace: true })).toBe(false);
+    expect(Check(numbering.parameters, { ...request, overwrite: true })).toBe(false);
+  });
+
   it("keeps output placement guidance on the registered split tool", () => {
     const split = registerTools().find(({ tool }) => tool.name === "docwen_split_pdf")!.tool;
+    const request = { file: "/inputs/note.pdf", pages: "1,3-5", outputDir: "/results/pages" };
+    expect(Check(split.parameters, request)).toBe(true);
+    expect(Check(split.parameters, { ...request, pages: "1".repeat(4097) })).toBe(false);
     const output = (split.parameters as TSchema & { properties: { outputDir: { description: string } } })
       .properties.outputDir;
     expect(output.description).toContain("Full path to the output folder on the Gateway computer");
-    expect(output.description).toContain("contains none of the input files");
+    expect(output.description).toContain("Choose a new folder");
     expect(output.description).toContain("All generated files are saved together");
   });
 });

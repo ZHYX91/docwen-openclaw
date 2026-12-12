@@ -2,7 +2,7 @@
   "id": "docwen",
   "name": "DocWen",
   "description": "Check and convert local documents, combine files, and split PDFs with DocWen.",
-  "version": "3.1.6",
+  "version": "4.0.0",
   "skills": ["skills/docwen"],
   "activation": {
     "onStartup": false
@@ -10,6 +10,22 @@
   "configSchema": {
     "type": "object",
     "properties": {
+      "writeTools": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "docwen_convert",
+            "docwen_validate_docx",
+            "docwen_number_markdown",
+            "docwen_merge_pdfs",
+            "docwen_split_pdf",
+            "docwen_merge_tables",
+            "docwen_merge_images_to_tiff"
+          ]
+        },
+        "uniqueItems": true,
+        "default": []
+      },
       "binaryPath": {
         "type": "string",
         "minLength": 1
@@ -93,6 +109,7 @@
       "docwen_resources",
       "docwen_validate_markdown",
       "docwen_convert",
+      "docwen_validate_docx",
       "docwen_number_markdown",
       "docwen_merge_pdfs",
       "docwen_split_pdf",
@@ -114,6 +131,9 @@
       "replaySafe": true
     },
     "docwen_convert": {
+      "optional": true
+    },
+    "docwen_validate_docx": {
       "optional": true
     },
     "docwen_number_markdown": {

@@ -5,5 +5,4 @@ not publish another person's files, paths, configuration, credentials, or person
 discrimination, threats, and deliberately disruptive behavior are not accepted.
 
 Maintainers may edit, hide, or remove content and restrict participation when necessary to protect users or
-the project. Report conduct concerns privately through the maintainer's GitHub profile rather than placing
-sensitive details in a public issue.
+the project. Report sensitive conduct concerns only through [GitHub’s private vulnerability form](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new).

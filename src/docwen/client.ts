@@ -1,6 +1,7 @@
+import { constants as bufferLimits } from "node:buffer";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, mkdir, mkdtemp, realpath } from "node:fs/promises";
+import { lstat, open, mkdir, mkdtemp, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
@@ -8,39 +9,43 @@ import { buffer } from "node:stream/consumers";
 
 import { Check, type XSchema } from "typebox/schema";
 
-import type { DocWenPluginConfig } from "../config.js";
+import {
+  PROOFREAD_REPORT_LIMIT_BYTES,
+  parseProofreadReport,
+  verifyProofreadSource,
+  ProofreadError,
+  type ProofreadChecks,
+} from "../machine-runtime/index.js";
+import { canWrite, type DocWenPluginConfig } from "../config.js";
 import { WRITE_TOOL_NAMES } from "../tools/catalog.js";
 import {
   DocWenMachineError,
-  isContainedPath,
   type JsonObject,
   type MachineCapability,
   type MachineInputHandle,
   type MachineInputKind,
   type MachineInputRole,
   type MachineTaskCompleted,
+  type WorkspaceLease,
   runDocWenMachineQuery,
   runDocWenMachineQueries,
   runDocWenMachineTask,
-  type ValidatedArtifactBundle,
 } from "./machine-client.js";
-import { isJsonObject } from "./machine-framing.js";
-import { resolveDocWenBinary } from "./path.js";
+import { isJsonObject } from "./machine-client.js";
+import { isFullyQualifiedHostPath, readPathMetadata, resolveDocWenBinary } from "./path.js";
 import { diagnosticSummary } from "./diagnostics.js";
-import { preflightPublication } from "./output-preflight.js";
-import {
-  atomicCommitBundle,
-  atomicReplaceFile,
-  preflightOutputDirectory,
-  preferredArtifact,
-} from "./output-transaction.js";
+import { atomicCommitBundle, preflightOutputDirectory, preferredArtifact } from "./output-transaction.js";
 import { hashFile, pathIdentity, samePathIdentity } from "./file-integrity.js";
 import {
   cleanupPublicationPath,
+  retainPublicationPath,
+  cleanupResult,
   newPublication,
   OutputPublicationError,
   publicationFailure,
   publicationResult,
+  readDirectoryIdentity,
+  type DirectoryIdentity,
   type Publication,
 } from "./publication.js";
 
@@ -58,6 +63,14 @@ const TIFF_MEDIA_TYPE = "image/tiff";
 const JSON_MEDIA_TYPE = "application/json";
 const RESOLVED_DOCUMENT_MEDIA_TYPE = "application/vnd.docwen.resolved-document+json";
 const NUMBERING_EXPORT_PLAN_MEDIA_TYPE = "application/vnd.docwen.numbering-export-plan+json";
+const CONVERSION_TARGETS: Readonly<Record<string, string>> = {
+  md: MARKDOWN_MEDIA_TYPE,
+  markdown: MARKDOWN_MEDIA_TYPE,
+  docx: DOCX_MEDIA_TYPE,
+  xlsx: XLSX_MEDIA_TYPE,
+  csv: CSV_MEDIA_TYPE,
+  png: PNG_MEDIA_TYPE,
+};
 const INPUT_MEDIA_TYPES: Readonly<Record<string, string>> = {
   ".md": MARKDOWN_MEDIA_TYPE,
   ".markdown": MARKDOWN_MEDIA_TYPE,
@@ -84,7 +97,9 @@ const INPUT_MEDIA_TYPES: Readonly<Record<string, string>> = {
   ".webp": "image/webp",
 };
 
-const MAX_REPORT_BYTES = 16 * 1024 * 1024;
+export const MAX_PDF_PAGE_EXPRESSION_LENGTH = 4096;
+const MAX_PDF_PAGE_TERMS = 1024;
+const MAX_PDF_PAGES = 100_000;
 const MACHINE_INPUT_ROLES: readonly MachineInputRole[] = [
   "source",
   "linked_resource",
@@ -98,6 +113,7 @@ type Params = Record<string, unknown>;
 
 type InputSpec = {
   file: string;
+  mediaType?: string;
   kind: MachineInputKind;
   role: MachineInputRole;
   logicalPath: string;
@@ -106,7 +122,7 @@ type InputSpec = {
 type TaskExecution = {
   inputs: MachineInputHandle[];
   completed: MachineTaskCompleted;
-  temporaryRoot: string;
+  temporaryRoot: DirectoryIdentity;
 };
 
 type CapabilitySelection =
@@ -146,32 +162,29 @@ export async function executeDocWenTool(
   );
   try {
     operation.signal.throwIfAborted();
+    if (writes && !canWrite(config, toolName)) {
+      throw new DocWenMachineError(
+        "docwen_write_not_authorized",
+        "This tool requires an explicit writeTools grant.",
+      );
+    }
     return await executeTool(toolName, params, config, operation.signal);
   } catch (error) {
+    const warnings = error instanceof OutputPublicationError ? error.publication.warnings : [];
     const publication = writes
       ? error instanceof OutputPublicationError
         ? error.publication
         : newPublication()
       : undefined;
-    const failure = publication
-      ? publicationFailure(error, publication)
-      : error instanceof DocWenMachineError
-        ? error
-        : new DocWenMachineError(
-            "docwen_operation_failed",
-            error instanceof Error ? error.message : String(error),
-          );
+    const summary = diagnosticSummary({
+      error: error ?? new Error("DocWen operation failed."),
+      publication,
+      warnings,
+    });
     return {
-      ...(publication ? publicationResult(publication) : { status: "failed" }),
-      error: { code: failure.code, message: failure.message },
-      diagnostic_summary: diagnosticSummary({
-        error: error ?? new Error("Unknown DocWen failure."),
-        publication,
-        warnings: error instanceof OutputPublicationError ? error.publication.warnings : undefined,
-      }),
-      ...(!writes && error instanceof OutputPublicationError && error.publication.warnings.length > 0
-        ? { warnings: error.publication.warnings }
-        : {}),
+      ...(publication ? publicationResult(publication) : { status: "failed", ...cleanupResult(warnings) }),
+      error: { code: summary.error_code },
+      diagnostic_summary: summary,
     };
   } finally {
     clearTimeout(timer);
@@ -185,11 +198,11 @@ async function executeTool(
   config: DocWenPluginConfig,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  const binaryPath = await resolveDocWenBinary(config.binaryPath);
+  const binaryPath = await resolveDocWenBinary(config.binaryPath, signal);
   signal?.throwIfAborted();
   switch (toolName) {
     case "docwen_info":
-      return info(binaryPath, config, signal);
+      return info(binaryPath, optionalString(params, "capabilityId"), config, signal);
     case "docwen_inspect":
       return inspect(binaryPath, requiredString(params, "file"), config, signal);
     case "docwen_resources":
@@ -198,6 +211,24 @@ async function executeTool(
       return validateMarkdown(binaryPath, params, config, signal);
     case "docwen_convert":
       return convert(binaryPath, params, config, signal);
+    case "docwen_validate_docx": {
+      const options = proofreadingOptions(params);
+      if (Object.values(PROOFREADING_OPTIONS).every((rule) => options[rule] === false)) {
+        throw new DocWenMachineError(
+          "docwen_proofread_no_rules_enabled",
+          "Enable at least one proofreading rule for Word documents.",
+        );
+      }
+      return persistentTask(
+        binaryPath,
+        "validate.docx",
+        [sourceInput(requiredString(params, "file"))],
+        options,
+        params,
+        config,
+        signal,
+      );
+    }
     case "docwen_number_markdown":
       return numberMarkdown(binaryPath, params, config, signal);
     case "docwen_merge_pdfs":
@@ -255,6 +286,7 @@ async function executeTool(
 
 async function info(
   binaryPath: string,
+  capabilityId: string | undefined,
   config: DocWenPluginConfig,
   signal?: AbortSignal,
 ): Promise<JsonObject> {
@@ -271,12 +303,38 @@ async function info(
     signal,
     locale: config.language,
   });
-  return {
+  const entries = objectArray(capabilities?.capabilities, "capability/list.capabilities");
+  const common = {
     machine_protocol: initialize.protocol,
     artifact_bundle_schema: initialize.artifact_bundle_schema,
     server: initialize.server,
     health: health!,
-    capabilities: capabilities!.capabilities,
+    conversion_targets: Object.keys(CONVERSION_TARGETS),
+  };
+  if (capabilityId !== undefined) {
+    const capability = entries.find((entry) => entry.capability_id === capabilityId);
+    if (!capability) {
+      throw new DocWenMachineError(
+        "docwen_capability_not_found",
+        "DocWen did not advertise that capability.",
+      );
+    }
+    return { ...common, capability };
+  }
+  return {
+    ...common,
+    capabilities: entries.map(({ capability_id, operation, availability }) => {
+      if (
+        typeof capability_id !== "string" ||
+        capability_id.length === 0 ||
+        typeof operation !== "string" ||
+        operation.length === 0 ||
+        (availability !== "available" && availability !== "limited" && availability !== "unavailable")
+      ) {
+        throw new DocWenMachineError("docwen_machine_protocol_error", "Invalid capability index entry.");
+      }
+      return { capability_id, operation, availability };
+    }),
   };
 }
 
@@ -286,8 +344,14 @@ async function inspect(
   config: DocWenPluginConfig,
   signal?: AbortSignal,
 ): Promise<JsonObject> {
-  const input = (await buildInputHandles([sourceInput(file)], signal))[0]!;
-  return (await query(binaryPath, "file/inspect", { input }, config, signal)).result;
+  const mediaType = INPUT_MEDIA_TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
+  const input = (await buildInputHandles([sourceInput(file, mediaType)], signal))[0]!;
+  const { result } = await query(binaryPath, "file/inspect", { input }, config, signal);
+  return publicFields(
+    result,
+    ["decision", "declared_format", "detected_format", "reason_code", "warning_code", "workflow_category"],
+    ["supported_actions"],
+  );
 }
 
 async function resources(
@@ -310,14 +374,35 @@ async function resources(
       "Resource response kind does not match the request.",
     );
   }
-  const items = objectArray(result.resources, "resource/list.resources");
-  if (result.kind === "templates") validateTemplateResources(items, target);
+  const resources = objectArray(result.resources, "resource/list.resources");
+  if (result.kind === "templates") validateTemplateResources(resources, target);
+  const items =
+    result.kind === "formats"
+      ? resources.map((format) => publicFields(format, ["id", "category", "available"]))
+      : resources;
   const requestedId = optionalString(params, "id");
-  if (!requestedId) return result;
+  if (!requestedId) return { kind: result.kind, resources: items };
   const resource = items.find((item) => item.id === requestedId);
   if (!resource)
     throw new DocWenMachineError("docwen_resource_not_found", `Unknown DocWen resource: ${requestedId}`);
   return { kind: result.kind, resource };
+}
+
+function publicFields(
+  source: JsonObject,
+  fields: readonly string[],
+  stringListFields: readonly string[] = [],
+): JsonObject {
+  const result: JsonObject = {};
+  for (const key of fields) {
+    const value = source[key];
+    if (typeof value === "string" || typeof value === "boolean" || value === null) result[key] = value;
+  }
+  for (const key of stringListFields) {
+    const value = source[key];
+    if (Array.isArray(value) && value.every((item) => typeof item === "string")) result[key] = value;
+  }
+  return result;
 }
 
 function isTemplateIdForTarget(value: unknown, target: unknown): value is string {
@@ -360,18 +445,65 @@ const PROOFREAD_REPORT_SCHEMA = createRequire(import.meta.url)(
   "../../contracts/docwen/schemas/docwen.proofread_report.v2.schema.json",
 ) as XSchema;
 
+const PROOFREADING_OPTIONS = {
+  enableSymbolPairing: "enable_symbol_pairing",
+  enableSymbolCorrection: "enable_symbol_correction",
+  enableTyposRule: "enable_typos_rule",
+  enableSensitiveWord: "enable_sensitive_word",
+} as const;
+
+function proofreadingOptions(params: Params): JsonObject {
+  const options: JsonObject = {};
+  for (const [parameter, option] of Object.entries(PROOFREADING_OPTIONS)) {
+    const value = optionalBoolean(params, parameter);
+    if (value !== undefined) options[option] = value;
+  }
+  return options;
+}
+
+async function verifiedMarkdown(input: MachineInputHandle, signal?: AbortSignal) {
+  try {
+    signal?.throwIfAborted();
+    const file = input.locator.path;
+    const info = await readPathMetadata(signal, () => lstat(file, { bigint: true }));
+    if (
+      !info.isFile() ||
+      info.size !== BigInt(input.size_bytes) ||
+      input.size_bytes > bufferLimits.MAX_STRING_LENGTH
+    )
+      throw new Error();
+    const handle = await open(file, "r");
+    try {
+      const opened = await handle.stat({ bigint: true });
+      if (!opened.isFile() || opened.dev !== info.dev || opened.ino !== info.ino) throw new Error();
+      const bytes = await buffer(
+        handle.createReadStream({ autoClose: false, end: input.size_bytes, signal }),
+      );
+      return await verifyProofreadSource(input, bytes, {
+        maxBytes: bufferLimits.MAX_STRING_LENGTH,
+        sha256: (data) => createHash("sha256").update(data).digest("hex"),
+        signal,
+      });
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    signal?.throwIfAborted();
+    throw new DocWenMachineError(
+      "docwen_machine_integrity_error",
+      "Could not verify the Markdown input for the proofreading report.",
+    );
+  }
+}
+
 async function validateMarkdown(
   binaryPath: string,
   params: Params,
   config: DocWenPluginConfig,
   signal?: AbortSignal,
 ): Promise<JsonObject> {
-  const options: JsonObject = {};
+  const options = proofreadingOptions(params);
   const optionMap = {
-    enableSymbolPairing: "enable_symbol_pairing",
-    enableSymbolCorrection: "enable_symbol_correction",
-    enableTyposRule: "enable_typos_rule",
-    enableSensitiveWord: "enable_sensitive_word",
     skipCodeBlocks: "skip_code_blocks",
     skipQuoteBlocks: "skip_quote_blocks",
   } as const;
@@ -390,7 +522,7 @@ async function validateMarkdown(
   const cleanup = newPublication();
   try {
     const preferred = preferredArtifact(execution.completed.bundle);
-    if (preferred?.media_type !== JSON_MEDIA_TYPE || preferred.size_bytes > MAX_REPORT_BYTES) {
+    if (preferred?.media_type !== JSON_MEDIA_TYPE || preferred.size_bytes > PROOFREAD_REPORT_LIMIT_BYTES) {
       throw new DocWenMachineError(
         "docwen_validation_report_invalid",
         "DocWen returned an invalid validation report.",
@@ -422,42 +554,50 @@ async function validateMarkdown(
         "The validation report changed after verification.",
       );
     }
-    let report: unknown;
-    try {
-      report = JSON.parse(bytes.toString("utf8"));
-    } catch (error) {
-      throw new DocWenMachineError(
-        "docwen_validation_report_invalid",
-        "DocWen validation report is not valid JSON.",
-        { cause: error instanceof Error ? error.message : String(error) },
-      );
+    const input = execution.inputs[0]!;
+    const source = await verifiedMarkdown(input, signal);
+    const effective = execution.completed.plan.effective_options;
+    const expected: Partial<Record<keyof ProofreadChecks, boolean>> = {};
+    for (const option of Object.values(PROOFREADING_OPTIONS)) {
+      const value = options[option] ?? (isJsonObject(effective) ? effective[option] : undefined);
+      if (typeof value === "boolean")
+        expected[option.slice("enable_".length) as keyof ProofreadChecks] = value;
     }
-    if (!isJsonObject(report) || !isJsonObject(report.source) || !Check(PROOFREAD_REPORT_SCHEMA, report)) {
+    let report;
+    try {
+      report = parseProofreadReport(bytes, source, expected);
+      if (!Check(PROOFREAD_REPORT_SCHEMA, report)) throw new ProofreadError("invalid_proofread_report");
+    } catch (error) {
+      if (error instanceof ProofreadError && error.code === "proofread_source_mismatch")
+        throw new DocWenMachineError(
+          "docwen_machine_integrity_error",
+          "The proofreading report describes a different Markdown input.",
+        );
       throw new DocWenMachineError(
         "docwen_validation_report_invalid",
         "DocWen returned an invalid v2 proofreading report.",
       );
     }
-    if (report.source.content_sha256 !== execution.inputs[0]!.sha256) {
-      throw new DocWenMachineError(
-        "docwen_machine_integrity_error",
-        "The proofreading report describes a different Markdown input.",
-      );
-    }
-    await cleanupPublicationPath(execution.temporaryRoot, cleanup, "staging_cleanup_failed");
+    signal?.throwIfAborted();
+    const { checks_enabled: checksEnabled, issues } = report;
+    const issueCounts = { typo: 0, symbol_correct: 0, symbol_pair: 0, sensitive: 0 };
+    for (const issue of issues) issueCounts[issue.rule_key]++;
+    await cleanupPublicationPath(execution.temporaryRoot, cleanup);
+    const summary = diagnosticSummary({
+      diagnosticCount: issues.length,
+      warnings: cleanup.warnings,
+      markdownChecksSkipped: !Object.values(checksEnabled).some(Boolean),
+    });
     return {
+      status: summary.outcome,
       capability_id: "validate.markdown",
-      report,
-      diagnostics: execution.completed.diagnostics,
-      metrics: execution.completed.metrics,
-      diagnostic_summary: diagnosticSummary({
-        diagnosticCount: execution.completed.diagnostics.length,
-        warnings: cleanup.warnings,
-      }),
-      ...(cleanup.warnings.length > 0 ? { warnings: cleanup.warnings } : {}),
+      checks_enabled: checksEnabled,
+      issue_counts: issueCounts,
+      ...cleanupResult(cleanup.warnings),
+      diagnostic_summary: summary,
     };
   } catch (error) {
-    await cleanupPublicationPath(execution.temporaryRoot, cleanup, "staging_cleanup_failed");
+    await cleanupPublicationPath(execution.temporaryRoot, cleanup);
     throw publicationFailure(error, cleanup);
   }
 }
@@ -496,19 +636,27 @@ function selectConversionCapability(
   outputMediaType: string,
   optimizationId?: string,
 ): MachineCapability {
-  const matches = capabilities.filter(
+  const advertised = capabilities.filter(
     (capability) =>
-      capability.availability !== "unavailable" &&
       (optimizationId
         ? capability.operation === "transform" && capability.optimization_id === optimizationId
         : capability.optimization_id === undefined && ["convert", "render"].includes(capability.operation)) &&
       capabilityAcceptsInputs(capability, inputs) &&
       capability.output_media_types.includes(outputMediaType),
   );
+  if (!advertised.length) {
+    throw new DocWenMachineError(
+      "docwen_capability_unsupported",
+      "DocWen does not advertise a conversion for these inputs and the requested output.",
+    );
+  }
+  const matches = advertised.filter((capability) => capability.availability !== "unavailable");
   if (matches.length !== 1) {
     throw new DocWenMachineError(
       matches.length === 0 ? "docwen_capability_unavailable" : "docwen_capability_ambiguous",
-      `No unique available DocWen conversion accepts the supplied typed inputs and produces ${outputMediaType}${optimizationId ? ` with optimization ${optimizationId}` : ""}.`,
+      matches.length === 0
+        ? "A matching DocWen conversion is installed but unavailable."
+        : "More than one available DocWen conversion matches these inputs and output.",
     );
   }
   return matches[0]!;
@@ -563,6 +711,22 @@ function buildConversionOptions(capability: MachineCapability, params: Params): 
   const numberingScheme = optionalString(params, "numberingScheme");
   if (numberingScheme) {
     setSupportedOption(capability, options, ["numbering_scheme"], numberingScheme, "numberingScheme");
+  }
+  if (params.proofread !== undefined) {
+    if (
+      !isJsonObject(params.proofread) ||
+      Object.keys(params.proofread).some((key) => !Object.hasOwn(PROOFREADING_OPTIONS, key))
+    ) {
+      throw new DocWenMachineError(
+        "docwen_invalid_parameter",
+        "proofread must contain only supported proofreading rules.",
+      );
+    }
+    const proofread = proofreadingOptions(params.proofread);
+    const schema = capabilityOptionSchema(capability, "proofread");
+    if (!schema || !Check(schema as XSchema, proofread))
+      throw unsupportedCapabilityOption(capability, "proofread");
+    options.proofread = proofread;
   }
   return options;
 }
@@ -623,14 +787,6 @@ async function numberMarkdown(
   signal?: AbortSignal,
 ): Promise<JsonObject> {
   const operation = requiredEnum(params, "operation", ["add", "remove"]);
-  const inPlace = optionalBoolean(params, "inPlace") ?? false;
-  const hasOutputDir = params.outputDir !== undefined;
-  if (inPlace === hasOutputDir) {
-    throw new DocWenMachineError(
-      "docwen_number_requires_one_output_mode",
-      "Choose exactly one of inPlace=true or an explicit outputDir.",
-    );
-  }
   const scheme = optionalString(params, "scheme");
   if (operation === "remove" && scheme) {
     throw new DocWenMachineError(
@@ -645,68 +801,15 @@ async function numberMarkdown(
     add_numbering: operation === "add",
   };
   if (scheme) options.numbering_scheme = scheme;
-  if (!inPlace) {
-    return persistentTask(
-      binaryPath,
-      "transform.markdown.heading_numbering",
-      [input],
-      options,
-      params,
-      config,
-      signal,
-    );
-  }
-  const preparedInputs = await buildInputHandles([input], signal);
-  const source = preparedInputs[0]!;
-  await preflightPublication(file, "file", signal);
-  const sourceVersion = {
-    sizeBytes: source.size_bytes,
-    sha256: source.sha256,
-  };
-  const execution = await executeTask(
+  return persistentTask(
     binaryPath,
     "transform.markdown.heading_numbering",
     [input],
     options,
+    params,
     config,
     signal,
-    preparedInputs,
   );
-  try {
-    const preferred = preferredArtifact(execution.completed.bundle);
-    if (preferred?.kind !== "document" || preferred.media_type !== MARKDOWN_MEDIA_TYPE) {
-      throw new DocWenMachineError(
-        "docwen_bundle_shape_invalid",
-        "Numbering did not return one preferred Markdown document.",
-      );
-    }
-    if ((await realpath(file)) !== source.locator.path) {
-      throw new DocWenMachineError("docwen_source_changed", "The input path now points to a different file.");
-    }
-    const committed = await atomicReplaceFile(
-      source.locator.path,
-      preferred.absolutePath,
-      {
-        sizeBytes: preferred.size_bytes,
-        sha256: preferred.sha256,
-      },
-      { signal },
-      sourceVersion,
-    );
-    await cleanupPublicationPath(execution.temporaryRoot, committed.publication, "staging_cleanup_failed");
-    return taskResult(
-      execution.completed,
-      path.dirname(committed.value),
-      [committed.value],
-      committed.value,
-      true,
-      committed.publication,
-    );
-  } catch (error) {
-    const publication = error instanceof OutputPublicationError ? error.publication : newPublication();
-    await cleanupPublicationPath(execution.temporaryRoot, publication, "staging_cleanup_failed");
-    throw publicationFailure(error, publication);
-  }
 }
 
 async function persistentTask(
@@ -719,37 +822,32 @@ async function persistentTask(
   signal?: AbortSignal,
 ): Promise<JsonObject> {
   const outputDir = requiredAbsolutePath(params, "outputDir");
-  const overwrite = optionalBoolean(params, "overwrite") ?? false;
-  const initialDestination = await preflightOutputDirectory(outputDir, overwrite, signal);
-  const preparedInputs = await buildInputHandles(
-    inputs,
-    signal,
-    initialDestination ? { requested: outputDir, canonical: initialDestination.canonicalPath } : undefined,
-  );
+  const parentAtPreflight = await preflightOutputDirectory(outputDir, signal);
+  const preparedInputs = await buildInputHandles(inputs, signal);
   const execution = await executeTask(binaryPath, selection, inputs, options, config, signal, preparedInputs);
   try {
-    const committed = await atomicCommitBundle(
-      execution.completed.bundle,
-      outputDir,
-      overwrite,
-      { signal },
-      initialDestination,
-    );
-    await cleanupPublicationPath(execution.temporaryRoot, committed.publication, "staging_cleanup_failed");
+    const committed = await atomicCommitBundle(execution.completed.bundle, outputDir, {
+      signal,
+      parentAtPreflight,
+    });
+    await cleanupPublicationPath(execution.temporaryRoot, committed.publication);
     return taskResult(
       execution.completed,
       outputDir,
       committed.value.artifactPaths,
       committed.value.preferredArtifactPath,
-      false,
       committed.publication,
     );
   } catch (error) {
     const publication = error instanceof OutputPublicationError ? error.publication : newPublication();
-    await cleanupPublicationPath(execution.temporaryRoot, publication, "staging_cleanup_failed");
+    await cleanupPublicationPath(execution.temporaryRoot, publication);
     throw publicationFailure(error, publication);
   }
 }
+
+// Each pending owner retains its own directory and admission slot. A new
+// document task cannot reuse that CLI until all its local owners confirm.
+const retainedTasks = new Map<DirectoryIdentity, { binary: string; ready: Promise<boolean> }>();
 
 async function executeTask(
   binaryPath: string,
@@ -760,14 +858,27 @@ async function executeTask(
   signal: AbortSignal | undefined,
   preparedInputs?: MachineInputHandle[],
 ): Promise<TaskExecution> {
+  const resolved = await readPathMetadata(signal, () => realpath(binaryPath));
+  const binary = process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  const workspace: WorkspaceLease = {};
   const inputs = preparedInputs ?? (await buildInputHandles(inputSpecs, signal));
   signal?.throwIfAborted();
   const temporaryRoot = await mkdtemp(path.join(tmpdir(), "docwen-openclaw-task-"));
-  const stagingRoot = path.join(temporaryRoot, "output");
+  let temporaryIdentity: DirectoryIdentity | undefined;
   try {
+    temporaryIdentity = await readDirectoryIdentity(temporaryRoot);
+    const stagingRoot = path.join(temporaryIdentity.canonicalPath, "output");
     await mkdir(stagingRoot);
     signal?.throwIfAborted();
+    let outputMediaTypes: readonly string[] = [];
+    if ([...retainedTasks.values()].some((task) => task.binary === binary)) {
+      throw new DocWenMachineError(
+        "docwen_machine_recovery_pending",
+        "A previous task has not released its workspace.",
+      );
+    }
     const completed = await runDocWenMachineTask({
+      workspace,
       binaryPath,
       timeoutMs: config.writeTimeoutMs ?? 600_000,
       readTimeoutMs: config.readTimeoutMs ?? 30_000,
@@ -783,7 +894,13 @@ async function executeTask(
             ? selection(capabilities, inputs)
             : { capability: capabilities.find((item) => item.capability_id === selection), options };
         const capability = selected.capability;
-        if (!capability || capability.availability === "unavailable") {
+        if (!capability) {
+          throw new DocWenMachineError(
+            "docwen_capability_unsupported",
+            "DocWen does not advertise this operation.",
+          );
+        }
+        if (capability.availability === "unavailable") {
           throw new DocWenMachineError(
             "docwen_capability_unavailable",
             `DocWen capability is unavailable: ${selection}`,
@@ -799,6 +916,7 @@ async function executeTask(
         if (config.language && config.language !== "auto") {
           setSupportedOption(capability, taskOptions, ["locale"], config.language, "language", false);
         }
+        outputMediaTypes = capability.output_media_types;
         return {
           capability_id: capability.capability_id,
           inputs,
@@ -810,10 +928,45 @@ async function executeTask(
         };
       },
     });
-    return { completed, temporaryRoot, inputs };
+    const { artifacts, entries } = completed.bundle;
+    const artifactsById = new Map(artifacts.map((artifact) => [artifact.artifact_id, artifact]));
+    const deliverables = entries
+      .map((entry) => ({
+        entry,
+        artifact: typeof entry.artifact_id === "string" ? artifactsById.get(entry.artifact_id) : undefined,
+      }))
+      // Core may include explicit audit resources alongside the requested outputs.
+      .filter(
+        ({ entry, artifact }) =>
+          entry.preferred === true || entry.role !== "supplementary" || artifact?.kind !== "resource",
+      );
+    if (
+      deliverables.length === 0 ||
+      deliverables.some(({ artifact }) => !artifact || !outputMediaTypes.includes(artifact.media_type))
+    ) {
+      throw new DocWenMachineError(
+        "docwen_machine_integrity_error",
+        "Artifact Bundle output media types do not match the selected capability.",
+      );
+    }
+    return { completed, temporaryRoot: temporaryIdentity, inputs };
   } catch (error) {
     const publication = newPublication();
-    await cleanupPublicationPath(temporaryRoot, publication, "staging_cleanup_failed");
+    const ready = workspace.release;
+    if (error instanceof DocWenMachineError && error.code === "docwen_machine_recovery_pending")
+      publication.retry = "do_not_retry";
+    if (temporaryIdentity && ready) {
+      const identity = temporaryIdentity;
+      retainedTasks.set(identity, { binary, ready });
+      await retainPublicationPath(identity, publication, "staging_cleanup_deferred");
+      void ready.then(async (confirmed) => {
+        if (!confirmed) return;
+        await cleanupPublicationPath(identity, newPublication());
+        retainedTasks.delete(identity);
+      });
+    } else {
+      await cleanupPublicationPath(temporaryIdentity, publication);
+    }
     throw publicationFailure(error, publication);
   }
 }
@@ -933,8 +1086,10 @@ function parseCapability(value: JsonObject): MachineCapability {
     },
     options_schema: requiredObject(value.options_schema, "capability.options_schema"),
     availability,
-    dependencies: objectArray(value.dependencies, "capability.dependencies"),
-    limitations: objectArray(value.limitations, "capability.limitations"),
+    dependencies:
+      value.dependencies === undefined ? [] : objectArray(value.dependencies, "capability.dependencies"),
+    limitations:
+      value.limitations === undefined ? [] : objectArray(value.limitations, "capability.limitations"),
   };
 }
 
@@ -1001,7 +1156,6 @@ function capabilityAcceptsInputs(
 async function buildInputHandles(
   inputSpecs: readonly InputSpec[],
   signal?: AbortSignal,
-  replacedDirectory?: { requested: string; canonical: string },
 ): Promise<MachineInputHandle[]> {
   signal?.throwIfAborted();
   if (inputSpecs.length === 0)
@@ -1018,33 +1172,23 @@ async function buildInputHandles(
       throw new DocWenMachineError("docwen_duplicate_logical_path", `Duplicate logical path: ${logicalPath}`);
     }
     logicalPaths.add(logicalPath);
-    if (!path.isAbsolute(file))
+    if (!isFullyQualifiedHostPath(file))
       throw new DocWenMachineError("docwen_path_not_absolute", `Input path is not absolute: ${file}`);
-    const fileInfo = await lstat(file);
+    const fileInfo = await readPathMetadata(signal, () => lstat(file));
     if (!fileInfo.isFile() || fileInfo.isSymbolicLink()) {
       throw new DocWenMachineError("docwen_input_not_regular_file", `Input is not a regular file: ${file}`);
     }
-    const canonicalPath = await realpath(file);
-    if (
-      replacedDirectory &&
-      (isContainedPath(replacedDirectory.requested, file) ||
-        isContainedPath(replacedDirectory.canonical, canonicalPath))
-    ) {
-      throw new DocWenMachineError(
-        "docwen_output_contains_input",
-        "The output folder contains an input file. Choose a separate folder to preserve the original.",
-      );
-    }
+    const canonicalPath = await readPathMetadata(signal, () => realpath(file));
     const key = process.platform === "win32" ? canonicalPath.toLowerCase() : canonicalPath;
     if (canonicalPaths.has(key))
       throw new DocWenMachineError("docwen_duplicate_input", `Duplicate input: ${file}`);
     canonicalPaths.add(key);
-    const metadata = await lstat(canonicalPath, { bigint: true });
+    const metadata = await readPathMetadata(signal, () => lstat(canonicalPath, { bigint: true }));
     if (!metadata.isFile() || metadata.isSymbolicLink()) {
       throw new DocWenMachineError("docwen_input_not_regular_file", "Input changed before fingerprinting.");
     }
     const digest = await hashFile(canonicalPath, signal);
-    const after = await lstat(canonicalPath, { bigint: true });
+    const after = await readPathMetadata(signal, () => lstat(canonicalPath, { bigint: true }));
     signal?.throwIfAborted();
     if (!samePathIdentity(after, pathIdentity(metadata))) {
       throw new DocWenMachineError(
@@ -1058,7 +1202,7 @@ async function buildInputHandles(
       kind: input.kind,
       role: input.role,
       logical_path: logicalPath,
-      media_type: mediaTypeForInput(canonicalPath, input.role),
+      media_type: input.mediaType ?? mediaTypeForInput(canonicalPath, input.role),
       size_bytes: Number(metadata.size),
       sha256: digest,
     });
@@ -1066,12 +1210,14 @@ async function buildInputHandles(
   return handles;
 }
 
-function sourceInput(file: string): InputSpec {
+function sourceInput(file: string, mediaType?: string): InputSpec {
+  const logicalPath = path.basename(file).replace(/[<>:"\\|?*\p{Cc}]/gu, "_");
   return {
     file,
-    kind: isResourceMediaType(mediaTypeForPath(file)) ? "resource" : "document",
+    kind: isResourceMediaType(mediaType ?? mediaTypeForPath(file)) ? "resource" : "document",
+    mediaType,
     role: "source",
-    logicalPath: path.basename(file),
+    logicalPath,
   };
 }
 
@@ -1103,20 +1249,19 @@ function inputKindAcceptsRole(kind: MachineInputKind, role: MachineInputRole): b
 }
 
 function validateLogicalPath(value: string): string {
+  const segments = value.split("/");
   if (
     value.length === 0 ||
+    [...value].length > 1024 ||
     value.includes("\\") ||
     value.includes("\u0000") ||
-    value.startsWith("/") ||
-    /^[A-Za-z]:/u.test(value) ||
-    /^[A-Za-z][A-Za-z0-9+.-]*:/u.test(value)
+    segments[0]!.includes(":")
   ) {
     throw new DocWenMachineError(
       "docwen_invalid_logical_path",
       "logicalPath must be a relative POSIX virtual path.",
     );
   }
-  const segments = value.split("/");
   if (segments.some((segment) => segment.length === 0 || segment === "." || segment === "..")) {
     throw new DocWenMachineError("docwen_invalid_logical_path", "logicalPath contains an unsafe segment.");
   }
@@ -1137,44 +1282,45 @@ function mediaTypeForInput(file: string, role: MachineInputRole): string {
 }
 
 function targetMediaType(target: string): string {
-  const mediaTypes: Record<string, string> = {
-    md: MARKDOWN_MEDIA_TYPE,
-    markdown: MARKDOWN_MEDIA_TYPE,
-    docx: DOCX_MEDIA_TYPE,
-    xlsx: XLSX_MEDIA_TYPE,
-    csv: CSV_MEDIA_TYPE,
-    png: PNG_MEDIA_TYPE,
-  };
   const normalized = target.toLowerCase().replace(/^\./u, "");
-  const mediaType = mediaTypes[normalized];
-  if (!mediaType)
+  if (!Object.hasOwn(CONVERSION_TARGETS, normalized))
     throw new DocWenMachineError("docwen_target_unsupported", `Unsupported conversion target: ${target}`);
-  return mediaType;
+  return CONVERSION_TARGETS[normalized]!;
 }
 
 function parsePageSelection(value: string): number[] {
-  if (!/^[0-9,-]+$/u.test(value)) {
+  if (value.length > MAX_PDF_PAGE_EXPRESSION_LENGTH || !/^[0-9,-]+$/u.test(value)) {
     throw new DocWenMachineError(
       "docwen_invalid_pages",
-      "PDF pages must contain only numbers, commas, and ranges.",
+      "Enter a page selection of at most 4096 characters using only numbers, commas, and ranges.",
     );
   }
-  const pages: number[] = [];
-  const seen = new Set<number>();
-  for (const part of value.split(",")) {
+  const parts = value.split(",");
+  if (parts.length > MAX_PDF_PAGE_TERMS)
+    throw new DocWenMachineError(
+      "docwen_invalid_pages",
+      "Use at most 1024 pages or ranges in the expression.",
+    );
+  let pageCount = 0;
+  const ranges = parts.map((part) => {
     const match = /^(\d+)(?:-(\d+))?$/u.exec(part);
     if (!match) throw new DocWenMachineError("docwen_invalid_pages", `Invalid PDF page selection: ${part}`);
     const start = Number(match[1]);
     const end = match[2] ? Number(match[2]) : start;
-    if (
-      !Number.isSafeInteger(start) ||
-      !Number.isSafeInteger(end) ||
-      start < 1 ||
-      end < start ||
-      end - start > 100_000
-    ) {
+    if (start < 1 || end < start || end > MAX_PDF_PAGES) {
       throw new DocWenMachineError("docwen_invalid_pages", `Invalid PDF page range: ${part}`);
     }
+    pageCount += end - start + 1;
+    if (pageCount > MAX_PDF_PAGES)
+      throw new DocWenMachineError(
+        "docwen_invalid_pages",
+        "The selection exceeds the 100,000-page split limit.",
+      );
+    return { start, end };
+  });
+  const pages: number[] = [];
+  const seen = new Set<number>();
+  for (const { start, end } of ranges) {
     for (let page = start; page <= end; page += 1) {
       if (seen.has(page))
         throw new DocWenMachineError("docwen_invalid_pages", `PDF page is selected twice: ${page}`);
@@ -1185,60 +1331,34 @@ function parsePageSelection(value: string): number[] {
   return pages;
 }
 
-function serializableBundle(bundle: ValidatedArtifactBundle): JsonObject {
-  return {
-    schema: bundle.schema,
-    bundle_id: bundle.bundle_id,
-    task_id: bundle.task_id,
-    producer: bundle.producer,
-    ...(bundle.layout_schema === undefined ? {} : { layout_schema: bundle.layout_schema }),
-    artifacts: bundle.artifacts.map((artifact) => ({
-      artifact_id: artifact.artifact_id,
-      kind: artifact.kind,
-      locator: artifact.locator,
-      ...(artifact.logical_path === undefined ? {} : { logical_path: artifact.logical_path }),
-      suggested_name: artifact.suggested_name,
-      media_type: artifact.media_type,
-      size_bytes: artifact.size_bytes,
-      sha256: artifact.sha256,
-    })),
-    entries: bundle.entries,
-    relations: bundle.relations,
-  };
-}
-
 function taskResult(
   completed: MachineTaskCompleted,
   outputRoot: string,
   artifactPaths: string[],
   preferredArtifactPath: string | null,
-  inPlace: boolean,
   publication: Publication,
 ): JsonObject {
+  const summary = diagnosticSummary({
+    publication,
+    outputCount: artifactPaths.length,
+    completedDiagnostics: completed.diagnostics,
+  });
   return {
     ...publicationResult(publication),
-    task_id: completed.taskId,
+    status: summary.outcome,
     capability_id: completed.plan.capability_id,
     output: {
       root: outputRoot,
       preferred_artifact: preferredArtifactPath,
       artifacts: artifactPaths,
-      in_place: inPlace,
     },
-    bundle: serializableBundle(completed.bundle),
-    diagnostics: completed.diagnostics,
-    metrics: completed.metrics,
-    diagnostic_summary: diagnosticSummary({
-      publication,
-      outputCount: artifactPaths.length,
-      diagnosticCount: completed.diagnostics.length,
-    }),
+    diagnostic_summary: summary,
   };
 }
 
 function requiredAbsolutePath(params: Params, key: string): string {
   const value = requiredString(params, key);
-  if (!path.isAbsolute(value))
+  if (!isFullyQualifiedHostPath(value))
     throw new DocWenMachineError("docwen_path_not_absolute", `${key} must be absolute.`);
   return path.resolve(value);
 }

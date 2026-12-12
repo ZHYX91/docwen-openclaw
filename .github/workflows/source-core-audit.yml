@@ -1,0 +1,26 @@
+name: Source Core Gateway audit (not release approval)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/source-core-audit.yml"
+      - ".github/workflows/gateway-source.yml"
+      - "scripts/prepare-source-core.py"
+      - "scripts/verify-source-gateway.mjs"
+      - "scripts/verify-gateway-roundtrip.py"
+      - "scripts/gateway_process.py"
+      - "scripts/test_gateway_process.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-core-audit-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  gateway-source:
+    uses: ./.github/workflows/gateway-source.yml
+    with:
+      # Fixed, reviewable source input. This does not approve a release bundle.
+      core_commit: 7082f0f49b0d555b9ab55e3f5df15abbd62569e6

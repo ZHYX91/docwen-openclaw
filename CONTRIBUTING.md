@@ -1,6 +1,10 @@
 # Contributing
 
-Open an issue before adding or changing a tool. Each tool needs a clear user problem, permission class,
+Use [GitHub Issues](https://github.com/ZHYX91/docwen-openclaw/issues/new/choose) for questions, bug reports and suggestions. For sensitive matters or suspected vulnerabilities, use only [GitHub private vulnerability reporting](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new).
+
+Only the repository owner and invited collaborators may submit pull requests. Preserve existing author credits and license notices.
+
+Discuss proposed tool changes in an issue first. Each tool needs a clear user problem, permission class,
 typed input and output, DocWen CLI mapping, timeout, cancellation behavior, and file-write boundary.
 
 Use a topic branch and run `npm run check`. Changes to the manifest, package layout, tool catalog, process

@@ -1,6 +1,12 @@
 import { Buffer } from "node:buffer";
 import { gzipSync } from "node:zlib";
-import { OPENCLAW_BUILD_VERSION, PACKAGE_VERSION, RELEASE_FILES } from "../release-package-lib.mjs";
+import process from "node:process";
+import {
+  clientFiles,
+  OPENCLAW_BUILD_VERSION,
+  PACKAGE_VERSION,
+  RELEASE_FILES,
+} from "../release-package-lib.mjs";
 
 const BLOCK_SIZE = 512;
 const PORTABLE_MTIME_SECONDS = 499_162_500;
@@ -36,20 +42,22 @@ function packageJson(overrides = {}) {
     openclaw: {
       extensions: ["./dist/index.js"],
       compat: {
-        pluginApi: ">=2026.7.1-2 <2027.0.0",
-        minGatewayVersion: "2026.7.1-2",
+        pluginApi: "2026.10.5",
+        minGatewayVersion: "2026.10.5",
       },
       build: {
         openclawVersion: OPENCLAW_BUILD_VERSION,
         pluginSdkVersion: OPENCLAW_BUILD_VERSION,
       },
     },
-    peerDependencies: { openclaw: ">=2026.7.1-2 <2027.0.0" },
+    peerDependencies: { openclaw: "2026.10.5" },
     ...overrides,
   });
 }
 
+const client = clientFiles(process.cwd());
 function entryContents(path, packageOverrides = {}) {
+  if (path.startsWith("dist/machine-runtime/")) return client.get(path.split("/").at(-1));
   if (path === "package.json") return Buffer.from(packageJson(packageOverrides));
   if (path === "openclaw.plugin.json") {
     return Buffer.from(JSON.stringify({ id: "docwen", name: "DocWen", version: PACKAGE_VERSION }));

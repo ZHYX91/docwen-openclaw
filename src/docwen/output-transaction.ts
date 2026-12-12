@@ -1,34 +1,32 @@
-import { constants as fsConstants } from "node:fs";
-import { chmod, copyFile, lstat, mkdir, mkdtemp, realpath, rename } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { lstat, mkdir, mkdtemp, stat, readdir, rmdir, open, unlink } from "node:fs/promises";
 import * as path from "node:path";
+import { pipeline } from "node:stream/promises";
 
 import { DocWenMachineError, type ValidatedArtifactBundle } from "./machine-client.js";
-import {
-  assertCopiedArtifact,
-  assertDirectorySnapshotUnchanged,
-  assertPathIdentityUnchanged,
-  assertSourceVersionUnchanged,
-  captureDirectorySnapshot,
-  hashFile,
-  type DirectorySnapshot,
-  type PathIdentity,
-} from "./file-integrity.js";
+import { assertCopiedArtifact, samePathIdentity, pathIdentity, type PathIdentity } from "./file-integrity.js";
+import { isFullyQualifiedHostPath, readPathMetadata } from "./path.js";
 import { acquireOutputLock } from "./output-lock.js";
-import { preflightPublication } from "./output-preflight.js";
+import { findOutputParent, preflightPublication } from "./output-preflight.js";
 import { assertDirectoryPublicationSupported, publishPathNoReplace } from "./publish-path.js";
 import {
+  assertDirectoryIdentity,
   cleanupPublicationPath,
   errorMessage,
   isErrno,
   newPublication,
+  outputDirectoryChanged,
   publicationFailure,
+  readDirectoryIdentity,
+  retainPublicationPath,
+  rethrowDirectoryChange,
+  type DirectoryIdentity,
   type Publication,
 } from "./publication.js";
 
-type CommitHooks = Readonly<{
+type CommitOptions = Readonly<{
+  parentAtPreflight?: DirectoryIdentity;
   beforeSwap?: () => Promise<void> | void;
-  afterBackupMove?: (backup: string) => Promise<void> | void;
-  cleanupBackup?: (backup: string) => Promise<void>;
   cleanupStaging?: (staging: string) => Promise<void>;
   signal?: AbortSignal;
 }>;
@@ -38,261 +36,242 @@ export type Published<T> = { value: T; publication: Publication };
 
 export async function preflightOutputDirectory(
   destination: string,
-  overwrite: boolean,
   signal?: AbortSignal,
-): Promise<(DirectorySnapshot & { canonicalPath: string }) | null> {
+): Promise<DirectoryIdentity> {
   assertSafeDestination(destination);
   assertDirectoryPublicationSupported();
   let existing;
   try {
-    existing = await lstat(destination, { bigint: true });
+    existing = await readPathMetadata(signal, () => lstat(destination));
   } catch (error) {
     if (!isErrno(error, "ENOENT")) throw error;
   }
-  if (existing && (!existing.isDirectory() || existing.isSymbolicLink())) {
-    throw new DocWenMachineError("docwen_output_not_directory", "Bundle output must be a real directory.");
+  if (existing) {
+    throw new DocWenMachineError("docwen_output_exists", "Choose a new output directory.");
   }
-  if (existing && !overwrite) {
-    throw new DocWenMachineError(
-      "docwen_output_exists",
-      "Bundle output directory already exists; set overwrite=true explicitly.",
-    );
+  return preflightPublication(destination, "directory", signal);
+}
+
+// Record only directories we created. Check the complete inventory, including
+// empty directories and siblings outside candidate, before the single rename.
+class CandidateTree {
+  readonly directories = new Map<string, { identity: DirectoryIdentity; children: Set<string> }>();
+  readonly files = new Map<
+    string,
+    { identity: PathIdentity; verified: boolean; size: number; sha256: string }
+  >();
+  constructor(root: DirectoryIdentity) {
+    this.directories.set(root.canonicalPath, { identity: root, children: new Set() });
   }
-  const canonicalPath = existing ? await realpath(destination) : null;
-  const snapshot = canonicalPath
-    ? { ...(await captureDirectorySnapshot(canonicalPath, signal)), canonicalPath }
-    : null;
-  await preflightPublication(destination, "directory", signal);
-  return snapshot;
+  async directory(name: string) {
+    if (this.directories.has(name)) return;
+    const parent = this.directories.get(path.dirname(name))!;
+    await assertDirectoryIdentity(parent.identity);
+    await mkdir(name);
+    this.directories.set(name, { identity: await readDirectoryIdentity(name), children: new Set() });
+    parent.children.add(path.basename(name));
+  }
+  async target(candidate: string, relative: string) {
+    const parts = relative.split("/");
+    const leaf = parts.pop()!;
+    let parent = candidate;
+    for (const part of parts) {
+      parent = path.join(parent, part);
+      await this.directory(parent);
+    }
+    await assertDirectoryIdentity(this.directories.get(parent)!.identity);
+    return path.join(parent, leaf);
+  }
+  async copy(target: string, artifact: ValidatedArtifactBundle["artifacts"][number], signal?: AbortSignal) {
+    const { mode } = await stat(artifact.absolutePath);
+    signal?.throwIfAborted();
+    const file = await open(target, "wx", mode & 0o777);
+    try {
+      const created = pathIdentity(await file.stat({ bigint: true }));
+      const entry = {
+        identity: created,
+        verified: false,
+        size: artifact.size_bytes,
+        sha256: artifact.sha256,
+      };
+      this.files.set(target, entry);
+      this.directories.get(path.dirname(target))!.children.add(path.basename(target));
+      await pipeline(createReadStream(artifact.absolutePath), file.createWriteStream(), { signal }).catch(
+        (error: unknown) => {
+          signal?.throwIfAborted();
+          throw error;
+        },
+      );
+      const checked = await assertCopiedArtifact(target, entry.size, entry.sha256, signal);
+      if (checked.dev !== created.dev || checked.ino !== created.ino) throw outputDirectoryChanged();
+      entry.identity = checked;
+      entry.verified = true;
+    } finally {
+      await file.close();
+    }
+  }
+  async verifyFile(target: string) {
+    const { identity, verified } = this.files.get(target)!;
+    const current = await lstat(target, { bigint: true });
+    if (
+      !current.isFile() ||
+      current.nlink !== 1n ||
+      current.dev !== identity.dev ||
+      current.ino !== identity.ino ||
+      (verified && !samePathIdentity(current, identity))
+    )
+      throw outputDirectoryChanged();
+  }
+  async discard() {
+    // Never recursively remove a candidate: a late foreign entry must survive.
+    for (const name of this.files.keys()) {
+      await assertDirectoryIdentity(this.directories.get(path.dirname(name))!.identity);
+      await this.verifyFile(name);
+      await unlink(name);
+    }
+    for (const { identity } of [...this.directories.values()].reverse()) {
+      await assertDirectoryIdentity(identity);
+      await rmdir(identity.canonicalPath);
+    }
+  }
+  async verify() {
+    for (const { identity, children } of this.directories.values()) {
+      await assertDirectoryIdentity(identity);
+      const names = await readdir(identity.canonicalPath);
+      if (names.length !== children.size || names.some((name) => !children.has(name)))
+        throw outputDirectoryChanged();
+    }
+    for (const target of this.files.keys()) await this.verifyFile(target);
+  }
+  async verifyForCommit(signal?: AbortSignal) {
+    await this.verify();
+    for (const [target, { size, sha256 }] of this.files) {
+      signal?.throwIfAborted();
+      await assertCopiedArtifact(target, size, sha256, signal);
+    }
+    await this.verify();
+  }
 }
 
 export async function atomicCommitBundle(
   bundle: ValidatedArtifactBundle,
   destination: string,
-  overwrite: boolean,
-  hooks: CommitHooks = {},
-  initialDestination?: DirectorySnapshot | null,
+  options: CommitOptions = {},
 ): Promise<Published<BundlePaths>> {
   assertSafeDestination(destination);
-  await mkdir(path.dirname(destination), { recursive: true });
-  return withDestinationLock(destination, async (publication, assertHeld) => {
-    const expected =
-      initialDestination === undefined
-        ? await preflightOutputDirectory(destination, overwrite, hooks.signal)
-        : initialDestination;
-    const preferred = preferredArtifact(bundle);
-    const paths = bundle.artifacts.map(artifactCommitPath);
-    const value = {
-      artifactPaths: paths.map((relative) => path.join(destination, ...relative.split("/"))),
-      preferredArtifactPath: preferred
-        ? path.join(destination, ...artifactCommitPath(preferred).split("/"))
-        : null,
-    };
-    await commitTransaction(
-      destination,
-      "directory",
-      expected?.root ?? null,
-      publication,
-      assertHeld,
-      hooks,
-      async (candidate) => {
-        await mkdir(candidate);
-        for (const [index, artifact] of bundle.artifacts.entries()) {
-          hooks.signal?.throwIfAborted();
-          const target = path.join(candidate, ...paths[index]!.split("/"));
-          await mkdir(path.dirname(target), { recursive: true });
-          await copyFile(artifact.absolutePath, target, fsConstants.COPYFILE_EXCL);
-          await assertCopiedArtifact(target, artifact.size_bytes, artifact.sha256, hooks.signal);
-        }
-        if (expected && process.platform === "linux") {
-          const fresh = await lstat(candidate, { bigint: true });
-          const previous = expected.root;
-          if (fresh.uid !== previous.uid || fresh.gid !== previous.gid) {
-            throw new DocWenMachineError(
-              "docwen_output_permissions_unsupported",
-              "The replacement folder would have a different owner or group. Choose a new output folder.",
-            );
-          }
-          // Preserve restrictions from both directories, including the old sticky/setgid policy.
-          const mode = (previous.mode & fresh.mode & 0o777n) | (previous.mode & 0o7000n);
-          await chmod(candidate, Number(mode));
-          if (((await lstat(candidate, { bigint: true })).mode & 0o7777n) !== mode) {
-            throw new DocWenMachineError(
-              "docwen_output_permissions_unsupported",
-              "The filesystem could not apply the output folder permissions. Choose a new output folder.",
-            );
-          }
-        }
-      },
-      expected ? (current) => assertDirectorySnapshotUnchanged(current, expected, hooks.signal) : undefined,
-      expected ? (backup) => assertDirectorySnapshotUnchanged(backup, expected) : undefined,
-    );
-    return value;
-  });
-}
-
-export async function atomicReplaceFile(
-  destination: string,
-  replacement: string,
-  expected: { sizeBytes: number; sha256: string },
-  hooks: CommitHooks = {},
-  expectedSource?: { sizeBytes: number; sha256: string },
-): Promise<Published<string>> {
-  assertSafeDestination(destination);
-  return withDestinationLock(destination, async (publication, assertHeld) => {
-    const existing = await lstat(destination, { bigint: true });
-    if (!existing.isFile() || existing.isSymbolicLink()) {
-      throw new DocWenMachineError("docwen_input_not_regular_file", "In-place target is not a regular file.");
-    }
-    const sourceVersion = expectedSource ?? {
-      sizeBytes: Number(existing.size),
-      sha256: await hashFile(destination, hooks.signal),
-    };
-    const expectedDestination = await assertSourceVersionUnchanged(
-      destination,
-      existing,
-      sourceVersion,
-      hooks.signal,
-    );
-    await commitTransaction(
-      destination,
-      "file",
-      expectedDestination,
-      publication,
-      assertHeld,
-      hooks,
-      async (candidate) => {
-        await copyFile(replacement, candidate, fsConstants.COPYFILE_EXCL);
-        await assertCopiedArtifact(candidate, expected.sizeBytes, expected.sha256, hooks.signal);
-        await chmod(candidate, Number(existing.mode));
-      },
-      undefined,
-      async (backup) => {
-        await assertSourceVersionUnchanged(backup, await lstat(backup, { bigint: true }), sourceVersion);
-      },
-    );
-    return destination;
-  });
-}
-
-async function commitTransaction(
-  destination: string,
-  kind: "file" | "directory",
-  expected: PathIdentity | null,
-  publication: Publication,
-  assertHeld: () => void,
-  hooks: CommitHooks,
-  prepare: (candidate: string) => Promise<void>,
-  verifyExisting?: (destination: string) => Promise<void>,
-  verifyBackup?: (backup: string) => Promise<void>,
-): Promise<void> {
-  const root = await mkdtemp(path.join(path.dirname(destination), `.docwen-${path.basename(destination)}-`));
-  const candidate = path.join(root, "candidate");
-  const ready = path.join(root, "ready");
-  const backup = path.join(root, "backup");
-  let movedExisting = false;
-  let phase: "prepare" | "backup" | "publish" = "prepare";
-  try {
-    await prepare(candidate);
-    // Verify the filesystem primitive on owned paths before moving any user
-    // output. For example, WSL's Windows mount can reject RENAME_NOREPLACE.
-    await publishPathNoReplace(candidate, ready, kind);
-    await hooks.beforeSwap?.();
-    hooks.signal?.throwIfAborted();
-    assertHeld();
-    if (expected) {
-      await assertPathIdentityUnchanged(destination, expected);
-      await verifyExisting?.(destination);
-      hooks.signal?.throwIfAborted();
-      phase = "backup";
-      // backup is a fresh entry in our private transaction directory.
-      await rename(destination, backup);
-      movedExisting = true;
-      phase = "prepare";
-      await hooks.afterBackupMove?.(backup);
-      const relocated = await lstat(backup, { bigint: true });
-      if (
-        relocated.dev !== expected.dev ||
-        relocated.ino !== expected.ino ||
-        relocated.mode !== expected.mode ||
-        relocated.size !== expected.size ||
-        relocated.mtimeNs !== expected.mtimeNs
-      ) {
-        throw new DocWenMachineError(
-          "docwen_output_changed",
-          "The output target changed while moving it to backup.",
-        );
+  const preferred = preferredArtifact(bundle);
+  const paths = bundle.artifacts.map(artifactCommitPath);
+  const value = {
+    artifactPaths: paths.map((relative) => path.join(destination, ...relative.split("/"))),
+    preferredArtifactPath: preferred
+      ? path.join(destination, ...artifactCommitPath(preferred).split("/"))
+      : null,
+  };
+  const anchor = options.parentAtPreflight ?? (await findOutputParent(destination, options.signal));
+  const parent = await prepareOutputParent(destination, anchor, options.signal);
+  options.signal?.throwIfAborted();
+  const finalPath = path.join(parent.canonicalPath, path.basename(destination));
+  const assertParentUnchanged = async () => {
+    await assertDirectoryIdentity(anchor);
+    if (anchor !== parent) await assertDirectoryIdentity(parent);
+  };
+  return withDestinationLock(finalPath, assertParentUnchanged, async (publication, assertHeld) => {
+    const root = await mkdtemp(path.join(parent.canonicalPath, ".docwen-")).catch(rethrowDirectoryChange);
+    const candidate = path.join(root, "candidate");
+    let staging: DirectoryIdentity | undefined;
+    let publishing = false;
+    let tree: CandidateTree | undefined;
+    let changed = false;
+    try {
+      staging = await readDirectoryIdentity(root).catch(rethrowDirectoryChange);
+      await assertParentUnchanged();
+      tree = new CandidateTree(staging);
+      await tree.directory(candidate);
+      for (const [index, artifact] of bundle.artifacts.entries()) {
+        options.signal?.throwIfAborted();
+        const target = await tree.target(candidate, paths[index]!);
+        await tree.copy(target, artifact, options.signal);
       }
-      await verifyBackup?.(backup);
-    }
-    assertHeld();
-    phase = "publish";
-    await publishPathNoReplace(ready, destination, kind);
-    publication.state = "published";
-    publication.retry = "do_not_retry";
-  } catch (error) {
-    if (phase !== "prepare" && !definiteNoWrite(error)) {
-      publication.state = "unconfirmed";
-      publication.retry = "do_not_retry";
-      publication.recovery = { destination, backup: expected ? backup : undefined, staging: root };
-      throw publicationFailure(error, publication);
-    }
-    if (movedExisting) {
+      await options.beforeSwap?.();
+      options.signal?.throwIfAborted();
+      await assertDirectoryIdentity(staging);
       try {
-        await publishPathNoReplace(backup, destination, kind);
-      } catch (rollbackError) {
+        await tree.verifyForCommit(options.signal);
+      } catch {
+        options.signal?.throwIfAborted();
+        changed = true;
+        throw outputDirectoryChanged();
+      }
+      await assertParentUnchanged();
+      options.signal?.throwIfAborted();
+      assertHeld();
+      publishing = true;
+      await publishPathNoReplace(candidate, finalPath, "directory");
+      publication.state = "published";
+      publication.retry = "do_not_retry";
+      return value;
+    } catch (error) {
+      if (publishing && !definiteNoWrite(error)) {
         publication.state = "unconfirmed";
         publication.retry = "do_not_retry";
-        publication.recovery = { destination, backup, staging: root };
-        throw publicationFailure(
-          new DocWenMachineError(
-            "docwen_commit_rollback_failed",
-            "Output commit could not restore the previous target.",
-            {
-              cause: errorMessage(error),
-              rollback_cause: errorMessage(rollbackError),
-            },
-          ),
+        publication.recovery = { destination, staging: root };
+      }
+      throw publicationFailure(
+        isErrno(error, "EEXIST") || isErrno(error, "ENOTEMPTY")
+          ? new DocWenMachineError("docwen_output_exists", "The output target already exists.")
+          : error,
+        publication,
+      );
+    } finally {
+      if (publication.state === "not_published" && staging && tree) {
+        // A cancellation or a lost lock must not delete another writer's files.
+        try {
+          await assertDirectoryIdentity(staging);
+          await tree.verify().catch(() => {
+            changed = true;
+          });
+        } catch {
+          // The normal cleanup guard records an unconfirmed location.
+        }
+      }
+      if (changed && staging) await retainPublicationPath(staging, publication, "staging_changed");
+      else if (publication.state !== "unconfirmed") {
+        await cleanupPublicationPath(
+          staging,
           publication,
+          options.cleanupStaging ??
+            (publication.state === "published" || !tree ? rmdir : tree.discard.bind(tree)),
         );
       }
     }
-    throw publicationFailure(
-      isErrno(error, "EEXIST") || isErrno(error, "ENOTEMPTY")
-        ? new DocWenMachineError("docwen_output_exists", "The output target appeared during commit.")
-        : error,
-      publication,
-    );
-  } finally {
-    if (publication.state !== "unconfirmed") {
-      if (movedExisting && publication.state === "published" && verifyBackup) {
-        try {
-          await verifyBackup(backup);
-        } catch (error) {
-          publication.warnings.push({
-            code: "backup_cleanup_failed",
-            message: `Backup changed after publication and was preserved: ${errorMessage(error)}`,
-            path: backup,
-          });
-        }
-      }
-      if (
-        movedExisting &&
-        publication.state === "published" &&
-        !publication.warnings.some((warning) => warning.code === "backup_cleanup_failed")
-      ) {
-        await cleanupPublicationPath(backup, publication, "backup_cleanup_failed", hooks.cleanupBackup);
-      }
-      // Preserve a backup that failed cleanup or changed after publication; a recursive parent removal would
-      // silently undo the warning and discard the only recoverable old output.
-      if (!publication.warnings.some((warning) => warning.code === "backup_cleanup_failed")) {
-        await cleanupPublicationPath(root, publication, "staging_cleanup_failed", hooks.cleanupStaging);
-      } else {
-        await cleanupPublicationPath(candidate, publication, "staging_cleanup_failed", hooks.cleanupStaging);
-        await cleanupPublicationPath(ready, publication, "staging_cleanup_failed", hooks.cleanupStaging);
-      }
+  });
+}
+
+async function prepareOutputParent(
+  destination: string,
+  anchor: DirectoryIdentity,
+  signal?: AbortSignal,
+): Promise<DirectoryIdentity> {
+  const relative = path.relative(anchor.path, path.dirname(destination));
+  const names = relative ? relative.split(path.sep) : [];
+  if (path.isAbsolute(relative) || names[0] === "..") throw outputDirectoryChanged();
+
+  let parent = anchor;
+  await assertDirectoryIdentity(anchor, signal);
+  for (const name of names) {
+    signal?.throwIfAborted();
+    await assertDirectoryIdentity(parent, signal);
+    signal?.throwIfAborted();
+    const directory = path.join(parent.canonicalPath, name);
+    try {
+      await mkdir(directory);
+    } catch (error) {
+      if (!isErrno(error, "EEXIST")) rethrowDirectoryChange(error);
     }
+    parent = await readDirectoryIdentity(directory).catch(rethrowDirectoryChange);
+    if (path.relative(parent.canonicalPath, directory) !== "") throw outputDirectoryChanged();
   }
+  return parent;
 }
 
 function definiteNoWrite(error: unknown): boolean {
@@ -320,6 +299,7 @@ function definiteNoWrite(error: unknown): boolean {
 
 async function withDestinationLock<T>(
   destination: string,
+  assertParentUnchanged: () => Promise<void>,
   body: (publication: Publication, assertHeld: () => void) => Promise<T>,
 ): Promise<Published<T>> {
   const publication = newPublication();
@@ -327,6 +307,9 @@ async function withDestinationLock<T>(
   try {
     lock = await acquireOutputLock(destination);
   } catch (error) {
+    await assertParentUnchanged().catch((changed: unknown) => {
+      throw publicationFailure(changed, publication);
+    });
     throw publicationFailure(
       new DocWenMachineError(
         isErrno(error, "EADDRINUSE") ? "docwen_output_busy" : "docwen_output_lock_failed",
@@ -340,6 +323,7 @@ async function withDestinationLock<T>(
   }
   try {
     lock.assertHeld();
+    await assertParentUnchanged();
     return { value: await body(publication, () => lock.assertHeld()), publication };
   } catch (error) {
     throw publicationFailure(error, publication);
@@ -372,7 +356,7 @@ export function preferredArtifact(bundle: ValidatedArtifactBundle) {
 }
 
 function assertSafeDestination(destination: string): void {
-  if (!path.isAbsolute(destination))
+  if (!isFullyQualifiedHostPath(destination))
     throw new DocWenMachineError("docwen_path_not_absolute", "Output path must be absolute.");
   const resolved = path.resolve(destination);
   if (resolved === path.parse(resolved).root)

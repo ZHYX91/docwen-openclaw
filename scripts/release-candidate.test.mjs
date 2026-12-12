@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CANDIDATE_FILE,
+  RELEASE_WORKFLOW_PATH,
   artifactAttempt,
+  artifactHandoff,
   assembleCandidate,
   assertSourceAccepted,
   loadCandidate,
@@ -28,6 +30,17 @@ afterEach(() => {
   for (const directory of roots.splice(0)) rmSync(directory, { recursive: true });
 });
 const canonical = (value) => `${JSON.stringify(value)}\n`;
+
+it("writes a digest the next dispatch accepts from either upload output format", () => {
+  const hex = "a".repeat(64);
+  expect(artifactHandoff("Candidate", "41", hex)).toBe(
+    `Candidate artifact ID: 41\n\nCandidate artifact digest: sha256:${hex}\n`,
+  );
+  expect(artifactHandoff("Publication", "42", `sha256:${hex}`)).toBe(
+    `Publication artifact ID: 42\n\nPublication artifact digest: sha256:${hex}\n`,
+  );
+  expect(() => artifactHandoff("Candidate", "41", "wrong")).toThrow("candidate_artifact_digest_invalid");
+});
 
 describe("one candidate from build through publication", () => {
   it("adds the Core pin without changing the original archive or source record, including recovery", () => {
@@ -119,7 +132,7 @@ function transport(kind = "publication") {
     repository: { id: 17 },
     head_repository: { id: 17 },
     head_sha: SOURCE.commit,
-    path: ".github/workflows/release.yml",
+    path: RELEASE_WORKFLOW_PATH,
     event: "workflow_dispatch",
     status: "completed",
     conclusion: "success",
@@ -151,6 +164,16 @@ describe("retained artifact transport", () => {
     });
     run.conclusion = "failure";
     expect(validateArtifactTransport(artifact, run, options).attempt).toBe(2);
+  });
+
+  it("rejects a legacy release workflow producer or a tag-push run", () => {
+    const { artifact, run, options } = transport();
+    expect(() =>
+      validateArtifactTransport(artifact, { ...run, path: ".github/workflows/release.yml" }, options),
+    ).toThrow("candidate_artifact_transport_rejected");
+    expect(() => validateArtifactTransport(artifact, { ...run, event: "push" }, options)).toThrow(
+      "candidate_artifact_transport_rejected",
+    );
   });
 
   it.each([

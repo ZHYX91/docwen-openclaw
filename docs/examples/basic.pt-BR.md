@@ -12,7 +12,7 @@ Verifique o arquivo com `docwen_inspect`.
 { "file": "C:\\Documents\\report.docx" }
 ```
 
-Execute `docwen_convert` com uma nova pasta de saída. O documento Word original é preservado. Use `overwrite: true` apenas para substituir toda a pasta de saída existente.
+Execute `docwen_convert` com uma nova pasta de saída. O documento Word original é preservado.
 
 ```json
 {
@@ -64,6 +64,6 @@ Se o seu aplicativo já fornece um documento analisado e um plano de numeração
 
 Abra os arquivos listados em `output.artifacts`. Ao mover o Markdown, mantenha as imagens e a estrutura de pastas. Se vários arquivos tiverem a mesma importância, `output.preferred_artifact` poderá ser `null`.
 
-Se aparecerem `warning` e `published`, os arquivos já foram salvos. Se aparecer `unconfirmed`, verifique os caminhos de recuperação antes de repetir a operação ou excluir arquivos. Ao relatar um problema, compartilhe apenas `diagnostic_summary`. O resultado completo pode conter caminhos ou texto do documento.
+Se aparecerem `warning` e `published`, os arquivos já foram salvos. Se aparecer `unconfirmed`, verifique os caminhos de recuperação antes de repetir a operação ou excluir arquivos. Ao relatar um problema, compartilhe apenas `diagnostic_summary`. Os caminhos de saída ou recuperação aparecem separadamente no resultado.
 
 Se `docwen_info` retornar `docwen_machine_host_unsupported` em um contêiner Linux, verifique se o processo do Gateway consegue ler as listas de processos filhos em `/proc`. Execute a conversão em um host compatível que permita essa leitura.

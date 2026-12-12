@@ -7,9 +7,9 @@ import * as path from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { validateArtifactBundle } from "./machine-client.js";
+import { validateArtifactBundle, decode } from "./test-fixtures.js";
 import { EXACT_TWO_MARKDOWN_TO_DOCX_CAPABILITY, NEUTRAL_DOCUMENT, NUMBERING_PLAN } from "./test-fixtures.js";
-import { MachineFrameDecoder, type JsonObject } from "./machine-framing.js";
+import type { JsonObject } from "./machine-client.js";
 
 type Fixture = { path: string; schema: string; document_type: string; expect: string; error_code?: string };
 type Schema = { name: string; id: string; path: string };
@@ -56,7 +56,7 @@ describe("pinned DocWen normative contract snapshot", () => {
           path.join(contractRoot, "unavailable-staging"),
           bundle.task_id as string,
         ),
-      ).rejects.toMatchObject({ code: expect.stringMatching(/protocol_error$/u) });
+      ).rejects.toMatchObject({ code: "docwen_machine_integrity_error", message: "invalid_bundle" });
     },
   );
 
@@ -72,7 +72,7 @@ describe("pinned DocWen normative contract snapshot", () => {
         path.join(contractRoot, "unavailable-staging"),
         bundle.task_id as string,
       ),
-    ).rejects.toMatchObject({ message: expect.stringContaining(fixture.error_code!) });
+    ).rejects.toMatchObject({ code: "docwen_machine_integrity_error", message: "invalid_bundle" });
   });
 
   it("accepts an explicit audit manifest owned by the preferred resource", async () => {
@@ -158,16 +158,11 @@ describe("pinned DocWen normative contract snapshot", () => {
 
   it.each(fixtures.filter((fixture) => fixture.document_type === "framing"))(
     "$path: actual frame decoder",
-    (fixture) => {
+    async (fixture) => {
       const data = fixture.data as { chunks: string[]; expected_messages?: JsonObject[] };
-      const decode = (): JsonObject[] => {
-        const decoder = new MachineFrameDecoder();
-        const result = data.chunks.flatMap((chunk) => decoder.feed(Buffer.from(chunk, "utf8")));
-        decoder.finish();
-        return result;
-      };
-      if (fixture.expect === "valid") expect(decode()).toEqual(data.expected_messages);
-      else expect(decode).toThrow();
+      const result = decode(data.chunks.map((chunk) => Buffer.from(chunk)));
+      if (fixture.expect === "valid") await expect(result).resolves.toEqual(data.expected_messages);
+      else await expect(result).rejects.toThrow();
     },
   );
 

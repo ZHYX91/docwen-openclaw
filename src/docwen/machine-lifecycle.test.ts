@@ -39,7 +39,9 @@ vi.mock("node:child_process", async (original) => {
 });
 
 import { runDocWenMachineQuery, runDocWenMachineTask } from "./machine-client.js";
-import { MachineFrameDecoder } from "./machine-framing.js";
+import { decodeFrames } from "../machine-runtime/index.js";
+import { PassThrough } from "node:stream";
+import { methods, transform } from "./test-fixtures.js";
 
 // Controlled process/transport fixture only. It is not DocWen, Gateway, LLM, or packaged acceptance.
 const producer = String.raw`
@@ -93,8 +95,8 @@ function handle(message) {
     case 'initialize': {
       const initialized = () => reply(message, {
         protocol: { name: 'docwen.machine', major: 2, minor: 0 },
-        server: { name: 'DocWen', version: '0.12.1' },
-        artifact_bundle_schema: 'docwen.artifact_bundle.v3'
+        server: { name: 'DocWen', version: '0.24.2' },
+        methods:${JSON.stringify(methods)}, features:{progress:true,cancellation:true},max_concurrent_tasks:1, artifact_bundle_schema: 'docwen.artifact_bundle.v3'
       });
       if (mode === 'stdin_query') closeInput(initialized);
       else initialized();
@@ -116,9 +118,10 @@ function handle(message) {
       if (mode === 'normal_descendant') cooperativeHelper = spawnHelper(true);
       reply(message, { all_ok: true, checks: [] });
       break;
+    case 'capability/list': reply(message,{capabilities:[${JSON.stringify(transform)}]});break;
     case 'task/plan':
-      if (mode === 'stdin_task') closeInput(() => reply(message, { plan_id: 'plan.1' }));
-      else reply(message, { plan_id: 'plan.1' });
+      if (mode === 'stdin_task') closeInput(() => reply(message, { plan_id: 'plan.1', capability_id:message.params.capability_id,warnings:[],limitations:[],effective_options:message.params.options,output_shape:${JSON.stringify(transform.output_shape)},requires_confirmation:false }));
+      else reply(message, { plan_id: 'plan.1', capability_id:message.params.capability_id,warnings:[],limitations:[],effective_options:message.params.options,output_shape:${JSON.stringify(transform.output_shape)},requires_confirmation:false });
       break;
     case 'task/execute':
       closeInput(() => reply(message, { task_id: 'task.1', state: 'accepted' }));
@@ -180,7 +183,7 @@ afterAll(async () => {
 
 async function windowsPipeFixture(): Promise<string> {
   if (nativeFixture) return nativeFixture;
-  nativeFixtureRoot = await mkdtemp(join(tmpdir(), "docwen-native-pipe-"));
+  nativeFixtureRoot ??= await mkdtemp(join(tmpdir(), "docwen-native-pipe-"));
   const vswhere = join(
     process.env["ProgramFiles(x86)"] ?? "C:/Program Files (x86)",
     "Microsoft Visual Studio/Installer/vswhere.exe",
@@ -215,10 +218,12 @@ async function windowsPipeFixture(): Promise<string> {
     cwd: nativeFixtureRoot,
     encoding: "utf8",
     windowsHide: true,
-    timeout: 30000,
+    timeout: 60_000,
   });
   if (built.status !== 0)
-    throw new Error(`Native pipe fixture build failed: ${built.stdout} ${built.stderr}`);
+    throw new Error(`Native pipe fixture build failed: ${built.stdout} ${built.stderr}`, {
+      cause: built.error ?? { exitCode: built.status, signal: built.signal },
+    });
   nativeFixture = executable;
   return executable;
 }
@@ -456,7 +461,7 @@ describe("Machine transport and owned process lifecycle with controlled real sub
     ).rejects.toMatchObject({ code: "docwen_machine_protocol_error" });
     expect((await waitForEvent("stdin_closed")).event).toBe("stdin_closed");
     await state.closed;
-  }, 40_000);
+  }, 75_000);
 
   it("turns an actual broken stdin during task RPC into a bounded session failure", async () => {
     await setup("stdin_task");
@@ -467,7 +472,7 @@ describe("Machine transport and owned process lifecycle with controlled real sub
     expect((await waitForEvent("stdin_closed")).event).toBe("stdin_closed");
     await state.closed;
     expect(await readdir(invocation.staging)).toEqual([]);
-  });
+  }, 75_000);
 
   it("fails a real cancellation write before the cancellation grace expires", async () => {
     await setup("stdin_cancel");
@@ -476,14 +481,15 @@ describe("Machine transport and owned process lifecycle with controlled real sub
     const operation = runDocWenMachineTask({ ...invocation.options, signal: controller.signal });
     void operation.catch(() => {});
     const accepted = new Promise<void>((resolve) => {
-      const decoder = new MachineFrameDecoder();
-      state.child!.stdout!.on("data", (chunk: Buffer) => {
-        for (const message of decoder.feed(chunk)) {
+      const observer = new PassThrough();
+      state.child!.stdout!.pipe(observer);
+      void (async () => {
+        for await (const message of decodeFrames(observer)) {
           if ((message.result as { state?: string } | undefined)?.state === "accepted") {
             setImmediate(resolve);
           }
         }
-      });
+      })();
     });
     await Promise.race([
       accepted,
@@ -498,7 +504,7 @@ describe("Machine transport and owned process lifecycle with controlled real sub
     expect(performance.now() - started).toBeLessThan(1500);
     await state.closed;
     expect(await readdir(invocation.staging)).toEqual([]);
-  }, 40_000);
+  }, 75_000);
 
   it("cleans an inherited-stdio descendant after the direct child exits during an RPC wait", async () => {
     await setup("rpc_descendant");

@@ -6,7 +6,9 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { MachineFrameDecoder } from "./machine-framing.js";
+import { decodeFrames } from "../machine-runtime/index.js";
+import { PassThrough } from "node:stream";
+import { methods, transform } from "./test-fixtures.js";
 import { defineDocWenTools } from "../tools/definitions.js";
 
 const state = vi.hoisted(() => ({
@@ -19,7 +21,10 @@ const state = vi.hoisted(() => ({
   closed: Promise.resolve(),
 }));
 
-vi.mock("./path.js", () => ({ resolveDocWenBinary: async () => state.binary }));
+vi.mock(import("./path.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  resolveDocWenBinary: async () => state.binary,
+}));
 vi.mock("node:child_process", async (original) => {
   const actual = await original<typeof ChildProcessModule>();
   return {
@@ -33,9 +38,10 @@ vi.mock("node:child_process", async (original) => {
       if (isPosixMachine || isWindowsMachine) {
         state.child = child;
         state.closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
-        const decoder = new MachineFrameDecoder();
-        child.stdout!.on("data", (data: Buffer) => {
-          for (const message of decoder.feed(data)) {
+        const observer = new PassThrough();
+        child.stdout!.pipe(observer);
+        void (async () => {
+          for await (const message of decodeFrames(observer)) {
             const result = message.result as { state?: string } | undefined;
             const phase = state.phase;
             if (
@@ -45,7 +51,7 @@ vi.mock("node:child_process", async (original) => {
               setImmediate(() => state.reached());
             }
           }
-        });
+        })();
       }
       return child;
     },
@@ -84,9 +90,9 @@ function handle(message) {
   const reply = result => send({jsonrpc:'2.0',id:message.id,result});
   const notify = method => send({jsonrpc:'2.0',method,params:{task_id:'task.1',sequence:++sequence,...(method==='task/progress'?{phase:'conversion',completed:10,total:100,unit:'percent'}:{reason:'Cancelled.',diagnostics:[]})}});
   switch(message.method) {
-    case 'initialize': reply({protocol:{name:'docwen.machine',major:2,minor:0},server:{name:'DocWen',version:'0.12.1'},artifact_bundle_schema:'docwen.artifact_bundle.v3'}); break;
-    case 'capability/list': reply({capabilities:[{capability_id:'transform.markdown.heading_numbering',operation:'transform',input_shape:{slots:[{role:'source',kind:'document',media_types:['text/markdown'],min_items:1,max_items:1}],undeclared_roles:'reject'},output_media_types:['text/markdown'],output_shape:{cardinality:'one',artifact_kinds:['document'],relation_types:[],atomic_bundle:true},options_schema:{},availability:'available',dependencies:[],limitations:[]}]}); break;
-    case 'task/plan': reply({plan_id:'plan.1'}); break;
+    case 'initialize': reply({protocol:{name:'docwen.machine',major:2,minor:0},server:{name:'DocWen',version:'0.24.2'},methods:${JSON.stringify(methods)}, features:{progress:true,cancellation:true},max_concurrent_tasks:1, artifact_bundle_schema:'docwen.artifact_bundle.v3'}); break;
+    case 'capability/list': reply({capabilities:[${JSON.stringify(transform)}]});break;
+    case 'task/plan': reply({plan_id:'plan.1',capability_id:message.params.capability_id,warnings:[],limitations:[],effective_options:message.params.options,output_shape:${JSON.stringify(transform.output_shape)},requires_confirmation:false}); break;
     case 'task/execute': {
       const accepted = () => {
         reply({task_id:'task.1',state:'accepted'});
@@ -193,8 +199,8 @@ describe("Gateway tool adapter cancellation with a controlled real subprocess", 
       }>;
       const tool = definitions.find((definition) => definition.name === "docwen_number_markdown")!;
       const operation = tool.execute(
-        { file: source, operation: "add", inPlace: true },
-        { writeTimeoutMs: 30000 },
+        { file: source, operation: "add", outputDir: join(root, "result") },
+        { writeTimeoutMs: 30000, writeTools: ["docwen_number_markdown"] },
         { signal: controller.signal },
       );
       await Promise.race([

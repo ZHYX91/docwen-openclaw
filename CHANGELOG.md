@@ -1,7 +1,17 @@
 # Changelog
 
-## 3.1.6 - 2026-11-30
+## 4.0.0 (unreleased)
 
+- Start read-only on new installs and upgrades, even under the full Gateway profile. List each requested write tool in `plugins.entries.docwen.config.writeTools`. Gateway restrictions continue to apply. Existing paths, language and timeout settings are preserved.
+- Keep discovery complete while excluding unsupported routes from task selection.
+- Embed the shared Machine client and verify the source, report contents and enabled checks before returning Markdown proofreading counts. Keep owned process cleanup active when cancellation occurs during startup.
+- Document [upgrade and recovery](docs/technical-details.md#upgrade-and-recovery), including how to restore the previous Gateway configuration.
+- Require OpenClaw 2026.10.5 and DocWen Core 0.24.2 or later.
+- Write each result to a new directory. Existing directories and input files are preserved, including when numbering Markdown headings.
+- Return Markdown finding counts and shareable diagnostics, with the full report available through the local DocWen CLI.
+- Add Word proofreading and optional proofreading of Markdown-to-Word exports when Core advertises the operation.
+- Explain unsupported conversions, invalid PDF page ranges, and PDFs with shared form fields. Keep confirmed temporary locations available for operator review after cleanup failures.
+- Recheck release dependency and toolchain inputs before reusing a candidate.
 - Report the same actionable size-limit error for oversized Machine requests and responses. Preserve ordinary initialization errors and identify incompatible protocol versions explicitly.
 - Add worked document conversion examples in all twelve supported languages, including output and recovery guidance.
 

@@ -12,6 +12,7 @@
 *.ico -text
 *.pdf -text
 *.zip -text
+*.tgz -text
 *.7z -text
 *.exe -text
 *.dll -text

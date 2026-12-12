@@ -1,18 +1,22 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFileSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { PassThrough } from "node:stream";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ProofreadError, TextError } from "../machine-runtime/index.js";
+import { LinuxTargetLaunchError } from "../process/linux-owner.js";
 import type * as ProcessRunner from "../process/runner.js";
 import { ProcessTreeTerminationError } from "../process/runner.js";
+import { executeDocWenTool } from "./client.js";
 import { diagnosticSummary } from "./diagnostics.js";
 import { newPublication, publicationFailure } from "./publication.js";
-import { encodeMachineFrame, MachineFrameDecoder, type JsonObject } from "./machine-framing.js";
+import { encodeMachineFrame, decode, methods, transform, validateArtifactBundle } from "./test-fixtures.js";
+import type { JsonObject } from "./machine-client.js";
 
 const { spawnMock, terminateProcessTreeMock, serverState } = vi.hoisted(() => ({
   spawnMock: vi.fn(),
@@ -20,14 +24,28 @@ const { spawnMock, terminateProcessTreeMock, serverState } = vi.hoisted(() => ({
     child.kill();
   }),
   serverState: {
+    completion: undefined as Promise<void> | undefined,
+    reading: undefined as (() => Promise<void>) | undefined,
     behavior: "normal",
     cancelRequests: 0,
+    stageArtifact: "",
     corruptHash: false,
     executeSeen: false,
     requests: [] as JsonObject[],
   },
 }));
 
+vi.mock(import("node:fs/promises"), async (original) => {
+  const fs = await original();
+  return {
+    ...fs,
+    readdir: vi.fn(async (directory: string, ...args: []) => {
+      if (serverState.reading && typeof directory === "string" && path.basename(directory) === "output")
+        await serverState.reading();
+      return fs.readdir(directory, ...args);
+    }) as unknown as typeof fs.readdir,
+  };
+});
 vi.mock("node:child_process", () => ({ spawn: spawnMock }));
 vi.mock("../process/runner.js", async (original) => {
   const actual = await original<typeof ProcessRunner>();
@@ -44,8 +62,9 @@ vi.mock("../process/runner.js", async (original) => {
       });
       return {
         child,
-        ownership:
-          process.platform === "win32"
+        ownership: serverState.completion
+          ? { kind: "linux-supervisor", completion: serverState.completion, stop: () => {} }
+          : process.platform === "win32"
             ? ({ kind: "windows-job-wrapper" } as const)
             : ({ kind: "linux-supervisor", completion: Promise.resolve(), stop: () => {} } as const),
       };
@@ -59,7 +78,6 @@ import {
   runDocWenMachineQuery,
   runDocWenMachineQueries,
   runDocWenMachineTask,
-  validateArtifactBundle,
 } from "./machine-client.js";
 
 const temporaryRoots: string[] = [];
@@ -79,6 +97,49 @@ async function temporaryRoot(): Promise<string> {
   return root;
 }
 
+const xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const merges = [
+  {
+    tool: "docwen_merge_pdfs",
+    id: "merge.pdf.documents",
+    inputs: ["a.pdf", "b.pdf"],
+    media: ["application/pdf"],
+    output: "output.pdf",
+    resultType: "application/pdf",
+    properties: {},
+    params: {},
+    options: {},
+  },
+  {
+    tool: "docwen_merge_tables",
+    id: "merge.xlsx.tables",
+    inputs: ["a.xlsx", "b.xlsx"],
+    media: [xlsx],
+    output: "output.xlsx",
+    resultType: xlsx,
+    properties: {
+      merge_mode: { type: "string", enum: ["row", "col", "cell"], default: "cell" },
+      offset_range: { type: "integer", minimum: 0, maximum: 50, default: 10 },
+    },
+    params: { mode: "row", offsetRange: 3 },
+    options: { merge_mode: "row", offset_range: 3 },
+  },
+  {
+    tool: "docwen_merge_images_to_tiff",
+    id: "merge.images.to_tiff",
+    inputs: ["a.png", "b.jpg"],
+    media: ["image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp", "image/tiff"],
+    output: "output.tif",
+    resultType: "image/tiff",
+    properties: {
+      mode: { type: "string", enum: ["smart", "rgb", "RGB"], default: "smart" },
+      keep_alpha: { type: "boolean", default: true },
+    },
+    params: { mode: "rgb", keepAlpha: false },
+    options: { mode: "rgb", keep_alpha: false },
+  },
+] as const;
+
 class FakeChild extends EventEmitter {
   readonly stdin = new PassThrough();
   readonly stdout = new PassThrough();
@@ -86,20 +147,34 @@ class FakeChild extends EventEmitter {
   readonly pid = 1234;
   killed = false;
   exitCode: number | null = null;
-  private readonly decoder = new MachineFrameDecoder();
+
   private taskPlan: JsonObject | null = null;
 
   constructor(private readonly executionTrace?: JsonObject[]) {
     super();
-    if (serverState.behavior === "stderr_overflow") {
+    if (serverState.behavior === "stderr_log") {
+      this.stderr.write("private runtime warning\n");
+    } else if (serverState.behavior === "stderr_at_limit") {
+      this.stderr.write(Buffer.alloc(256 * 1024, "x"));
+    } else if (serverState.behavior === "stderr_frame") {
+      this.stderr.write("private runtime warning\n");
+      const frame = encodeMachineFrame({ jsonrpc: "2.0", id: "private-id", result: {} });
+      this.stderr.write(frame.subarray(0, 8));
+      this.stdin.once("finish", () => {
+        this.stderr.write(frame.subarray(8));
+        this.stderr.write("private trailing log\n");
+      });
+    } else if (serverState.behavior === "stderr_overflow") {
       queueMicrotask(() => this.stderr.write(Buffer.alloc(256 * 1024 + 1)));
     }
-    this.stdin.on("data", (chunk: Buffer) => {
-      for (const message of this.decoder.feed(Buffer.from(chunk))) this.handle(message);
+    this.stdin.on("data", async (chunk: Buffer) => {
+      for (const message of await decode([Buffer.from(chunk)])) this.handle(message);
     });
     this.stdin.on("finish", () =>
       queueMicrotask(() => {
         this.exitCode = 0;
+        this.stdout.end();
+        this.stderr.end();
         this.emit("close", 0);
       }),
     );
@@ -127,7 +202,15 @@ class FakeChild extends EventEmitter {
                 code: -32602,
                 message: "Invalid params",
                 ...(serverState.behavior === "incompatible_initialize"
-                  ? { data: { code: "incompatible_protocol", phase: "initialize" } }
+                  ? {
+                      data: {
+                        code: "incompatible_protocol",
+                        phase: "initialize",
+                        server: { name: "DocWen", version: "0.24.2" },
+                        received_protocol: { name: "docwen.machine", major: 2, minor: 0 },
+                        supported_protocol: { name: "docwen.machine", major: 1, minor: 0 },
+                      },
+                    }
                   : {}),
               },
             }),
@@ -142,8 +225,8 @@ class FakeChild extends EventEmitter {
           major: serverState.behavior === "legacy_protocol" ? 1 : 2,
           minor: serverState.behavior === "future_minor" ? 1 : 0,
         },
-        server: { name: serverState.behavior === "wrong_server" ? "Other" : "DocWen", version: "0.9.0" },
-        methods: [],
+        server: { name: serverState.behavior === "wrong_server" ? "Other" : "DocWen", version: "0.24.2" },
+        methods,
         features: { progress: true, cancellation: true },
         artifact_bundle_schema:
           serverState.behavior === "bundle_v1" ? "docwen.artifact_bundle.v1" : "docwen.artifact_bundle.v3",
@@ -158,14 +241,20 @@ class FakeChild extends EventEmitter {
       }
       if (serverState.behavior === "hang_health") return;
       if (serverState.behavior.startsWith("remote_rpc_cleanup")) {
-        const failure = { code: "conversion_failed", process_cleanup: forgedCleanup() };
+        const failure = {
+          category: "conversion_failed",
+          code: "conversion_failed",
+          message: "private",
+          retryable: false,
+          details: { process_cleanup: forgedCleanup() },
+        };
         queueMicrotask(() =>
           this.stdout.write(
             encodeMachineFrame({
               jsonrpc: "2.0",
               id,
               error: {
-                code: -32000,
+                code: -32603,
                 message: "private remote error",
                 data: serverState.behavior.endsWith("_nested") ? { task_error: failure } : failure,
               },
@@ -177,24 +266,77 @@ class FakeChild extends EventEmitter {
       this.reply(id, { all_ok: true, checks: [] });
       return;
     }
+    const merge = merges.find((item) => item.tool === serverState.behavior);
+    const image = merge?.resultType === "image/tiff";
+    const kind = image ? "resource" : "document";
+    const shape = { ...transform.output_shape, artifact_kinds: [kind] };
+    if (message.method === "capability/list") {
+      if (merge) {
+        this.reply(id, {
+          capabilities: [
+            {
+              ...transform,
+              capability_id: merge.id,
+              operation: "merge",
+              input_shape: {
+                undeclared_roles: "reject",
+                slots: [{ role: "source", kind: "resource", media_types: merge.media, min_items: 2 }],
+              },
+              output_media_types: [merge.resultType],
+              output_shape: shape,
+              options_schema: { ...transform.options_schema, properties: merge.properties },
+            },
+          ],
+        });
+        return;
+      }
+      const route = structuredClone(transform);
+      const capabilities = [route];
+      switch (serverState.behavior) {
+        case "unsupported_route":
+          Object.assign(route.output_shape, { relation_payloads: ["page_resource"] });
+          break;
+        case "unsupported_default":
+          Object.assign(route.options_schema.properties.add_numbering, { default: true });
+          break;
+        case "unavailable_route":
+          route.availability = "unavailable";
+          break;
+        case "mixed_routes":
+          capabilities.push({ ...transform, capability_id: "transform.future" });
+          break;
+      }
+      this.reply(id, { capabilities });
+      return;
+    }
     if (message.method === "task/plan") {
+      if (serverState.behavior === "changed_input") {
+        const { inputs } = message.params as { inputs: { locator: { path: string } }[] };
+        writeFileSync(inputs[0]!.locator.path, "# other\n");
+      }
       this.taskPlan = message.params as JsonObject;
       this.reply(id, {
         plan_id: "plan.1",
-        capability_id: this.taskPlan.capability_id,
-        effective_options: {},
-        output_shape: {
-          cardinality: "one",
-          artifact_kinds: ["document"],
-          relation_types: [],
-          atomic_bundle: true,
-        },
+        capability_id:
+          serverState.behavior === "plan_without_capability"
+            ? undefined
+            : serverState.behavior === "plan_with_wrong_capability"
+              ? "validate.markdown"
+              : this.taskPlan.capability_id,
+        effective_options: this.taskPlan.options,
+        warnings: [],
+        output_shape: shape,
         limitations: [],
+        requires_confirmation: serverState.behavior === "plan_requires_confirmation",
       });
       return;
     }
     if (message.method === "task/execute") {
       if (this.executionTrace) {
+        if (serverState.stageArtifact) {
+          const output = this.taskPlan!.output as { staging_root: { path: string } };
+          writeFileSync(path.join(output.staging_root.path, serverState.stageArtifact), "x");
+        }
         const [first, ...rest] = this.executionTrace;
         const request = first?.method === "task/execute" ? first : undefined;
         for (const frame of request ? rest : this.executionTrace) {
@@ -234,7 +376,11 @@ class FakeChild extends EventEmitter {
             error: {
               code: "conversion_failed",
               message: "synthetic failure",
-              ...(serverState.behavior === "remote_task_cleanup" ? { process_cleanup: forgedCleanup() } : {}),
+              category: "conversion_failed",
+              retryable: false,
+              ...(serverState.behavior === "remote_task_cleanup"
+                ? { details: { process_cleanup: forgedCleanup() } }
+                : {}),
             },
           }),
         );
@@ -255,7 +401,8 @@ class FakeChild extends EventEmitter {
         );
       }
       const output = ((this.taskPlan!.output as JsonObject).staging_root as JsonObject).path as string;
-      const artifactPath = path.join(output, "output.md");
+      const filename = merge?.output ?? "output.md";
+      const artifactPath = path.join(output, filename);
       const bytes = Buffer.from("# output\n", "utf8");
       writeFileSync(artifactPath, bytes);
       const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -271,21 +418,23 @@ class FakeChild extends EventEmitter {
             schema: "docwen.artifact_bundle.v3",
             bundle_id: "bundle.1",
             task_id: "task.1",
-            producer: { name: "DocWen", product_version: "0.9.0", machine_protocol: "docwen.machine.v2" },
+            producer: { name: "DocWen", product_version: "0.24.2", machine_protocol: "docwen.machine.v2" },
             layout_schema: "docwen.artifact_layout.v1",
             artifacts: [
               {
                 artifact_id: "artifact.1",
-                kind: "document",
-                locator: "output.md",
-                logical_path: "output.md",
-                suggested_name: "output.md",
-                media_type: "text/markdown",
+                kind,
+                locator: filename,
+                logical_path: filename,
+                suggested_name: filename,
+                media_type: merge?.resultType ?? "text/markdown",
                 size_bytes: bytes.length,
                 sha256: serverState.corruptHash ? "0".repeat(64) : sha256,
               },
             ],
-            entries: [{ artifact_id: "artifact.1", role: "primary", ordinal: 0, preferred: true }],
+            entries: [
+              { artifact_id: "artifact.1", role: image ? "image" : "primary", ordinal: 0, preferred: true },
+            ],
             relations: [],
           },
           diagnostics: [],
@@ -381,7 +530,7 @@ function bundle(artifacts: JsonObject[], entries: JsonObject[], relations: JsonO
     schema: "docwen.artifact_bundle.v3",
     bundle_id: "bundle.graph",
     task_id: "task.graph",
-    producer: { name: "DocWen", product_version: "0.9.0", machine_protocol: "docwen.machine.v2" },
+    producer: { name: "DocWen", product_version: "0.24.2", machine_protocol: "docwen.machine.v2" },
     layout_schema: "docwen.artifact_layout.v1",
     artifacts,
     entries,
@@ -428,6 +577,8 @@ async function taskInvocation(timeoutMs = 1_000, signal?: AbortSignal) {
 
 describe("DocWen Machine Protocol client", () => {
   beforeEach(() => {
+    serverState.reading = undefined;
+    serverState.completion = undefined;
     spawnMock.mockReset();
     terminateProcessTreeMock.mockClear();
     terminateProcessTreeMock.mockImplementation(async (child) => {
@@ -435,10 +586,96 @@ describe("DocWen Machine Protocol client", () => {
     });
     serverState.behavior = "normal";
     serverState.cancelRequests = 0;
+    serverState.stageArtifact = "";
     serverState.corruptHash = false;
     serverState.executeSeen = false;
     serverState.requests = [];
     spawnMock.mockImplementation(() => new FakeChild());
+  });
+
+  it.each([
+    ["unsupported_route", "docwen_capability_unsupported"],
+    ["unsupported_default", "docwen_capability_unsupported"],
+    ["unavailable_route", "docwen_capability_unavailable"],
+  ] as const)("rejects %s before planning even for a direct request", async (behavior, code) => {
+    serverState.behavior = behavior;
+    const { options } = await taskInvocation();
+    await expect(runDocWenMachineTask(options)).rejects.toMatchObject({ code });
+    expect(serverState.requests.map((request) => request.method)).toEqual(["initialize", "capability/list"]);
+  });
+
+  it("offers only supported routes to selection while retaining full discovery", async () => {
+    serverState.behavior = "mixed_routes";
+    const { options } = await taskInvocation();
+    const discovery = await runDocWenMachineQuery({ ...options, method: "capability/list", params: {} });
+    expect(discovery.result.capabilities).toHaveLength(2);
+    const seen: unknown[] = [];
+    await runDocWenMachineTask({
+      ...options,
+      request: async (read) => {
+        seen.push((await read("capability/list", {})).capabilities);
+        return options.request;
+      },
+    });
+    expect(seen).toEqual([[transform]]);
+    expect(serverState.requests.filter((request) => request.method === "capability/list")).toHaveLength(2);
+  });
+
+  it("retains the owner when cancellation occurs during process creation", async () => {
+    const controller = new AbortController();
+    const { options } = await taskInvocation(1000, controller.signal);
+    spawnMock.mockImplementationOnce(() => {
+      const child = new FakeChild();
+      controller.abort();
+      return child;
+    });
+    await expect(runDocWenMachineTask(options)).rejects.toMatchObject({ code: "docwen_machine_cancelled" });
+    expect(serverState.requests).toEqual([]);
+    expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [new TextError("source_identity"), "docwen_machine_integrity_error"],
+    [new ProofreadError("proofread_source_mismatch"), "docwen_machine_integrity_error"],
+    [new ProofreadError("proofread_report_limit"), "docwen_machine_output_limit"],
+  ] as const)("preserves data validation failures during request preparation (%s)", async (cause, code) => {
+    const { options } = await taskInvocation();
+    await expect(
+      runDocWenMachineTask({
+        ...options,
+        request: async () => {
+          throw cause;
+        },
+      }),
+    ).rejects.toMatchObject({
+      code,
+      details: { phase: "work", reason: cause.code },
+    });
+    expect(serverState.requests.map((request) => request.method)).toEqual(["initialize"]);
+    expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains a supervisor launch failure delivered after stdout EOF", async () => {
+    serverState.completion = Promise.resolve();
+    const child = new FakeChild();
+    child.stdin.removeAllListeners("data");
+    spawnMock.mockImplementationOnce(() => {
+      queueMicrotask(() => child.stdout.end());
+      return child;
+    });
+    terminateProcessTreeMock.mockImplementationOnce(async () => {
+      child.emit("error", new LinuxTargetLaunchError());
+      child.kill();
+    });
+    await expect(
+      runDocWenMachineQuery({
+        binaryPath: "/missing/DocWenCLI",
+        method: "health/check",
+        params: {},
+        timeoutMs: 1_000,
+      }),
+    ).rejects.toMatchObject({ code: "docwen_machine_spawn_failed" });
+    expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
   });
 
   it("initializes Machine v2 and performs a framed query", async () => {
@@ -492,6 +729,7 @@ describe("DocWen Machine Protocol client", () => {
     expect(serverState.requests.map((request) => request.method)).toEqual([
       "initialize",
       "health/check",
+      "capability/list",
       "task/plan",
       "task/execute",
     ]);
@@ -502,6 +740,40 @@ describe("DocWen Machine Protocol client", () => {
       timeoutMs: 1_000,
     });
     expect(spawnMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["plan_without_capability", "plan_with_wrong_capability"])(
+    "rejects %s before sending task/execute",
+    async (behavior) => {
+      serverState.behavior = behavior;
+      const invocation = await taskInvocation();
+      await expect(runDocWenMachineTask(invocation.options)).rejects.toMatchObject({
+        code: "docwen_machine_protocol_error",
+      });
+      expect(serverState.requests.map((request) => request.method)).toEqual([
+        "initialize",
+        "capability/list",
+        "task/plan",
+      ]);
+      expect(serverState.executeSeen).toBe(false);
+    },
+  );
+
+  it("declines a plan requiring confirmation before sending task/execute", async () => {
+    serverState.behavior = "plan_requires_confirmation";
+    const invocation = await taskInvocation();
+    await expect(runDocWenMachineTask(invocation.options)).rejects.toMatchObject({
+      code: "docwen_machine_protocol_error",
+      message: "DocWen task requires confirmation before execution.",
+    });
+    expect(serverState.requests.map((request) => request.method)).toEqual([
+      "initialize",
+      "capability/list",
+      "task/plan",
+    ]);
+    expect(serverState.executeSeen).toBe(false);
+    expect(await readdir(invocation.options.request.output.staging_root.path)).toEqual([]);
+    expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
   });
 
   it.each(["cancel", "reject"])("does not plan a task when preparation ends with %s", async (reason) => {
@@ -545,26 +817,33 @@ describe("DocWen Machine Protocol client", () => {
     [
       "valid/machine.task-failed",
       "docwen_machine_remote:dependency.libreoffice_unavailable",
-      "LibreOffice is unavailable.",
+      { category: "dependency", retryable: true, phase: "task/failed" },
     ],
     [
       "invalid/machine.nonmonotonic-sequence",
       "docwen_machine_protocol_error",
-      "notification sequence is not strictly monotonic",
+      { phase: "task/progress", reason: "unexpected_notification" },
     ],
-    ["invalid/machine.invalid-progress", "docwen_machine_protocol_error", "invalid task progress"],
+    [
+      "invalid/machine.invalid-progress",
+      "docwen_machine_protocol_error",
+      { phase: "receive", reason: "protocol_error" },
+    ],
     [
       "invalid/machine.notification-before-acceptance",
       "docwen_machine_protocol_error",
-      "unexpected JSON-RPC response for task/execute",
+      { phase: "task/progress", reason: "unexpected_notification" },
     ],
-  ])("replays pinned %s through the task client", async (fixture, code, message) => {
+  ] as const)("replays pinned %s through the task client", async (fixture, code, details) => {
     const trace = JSON.parse(
       readFileSync(`contracts/docwen/fixtures/${fixture}.trace.json`, "utf8"),
     ) as JsonObject[];
     spawnMock.mockImplementationOnce(() => new FakeChild(trace));
     const invocation = await taskInvocation();
-    await expect(runDocWenMachineTask(invocation.options)).rejects.toMatchObject({ code, message });
+    const error = await runDocWenMachineTask(invocation.options).catch((reason: unknown) => reason);
+    expect(error).toMatchObject({ code, details });
+    expect(error).not.toMatchObject({ message: "LibreOffice is unavailable." });
+    expect(serverState.requests.filter((request) => request.method === "task/execute")).toHaveLength(1);
   });
 
   it.each(["valid", "missing", "failed", "cancelled"] as const)(
@@ -579,6 +858,7 @@ describe("DocWen Machine Protocol client", () => {
       const invocation = await taskInvocation();
       const terminal = trace[2];
       const params = terminal.params;
+      params.bundle.producer.product_version = "0.24.2";
       if (mode === "failed" || mode === "cancelled") {
         terminal.method = `task/${mode}`;
         delete params.bundle;
@@ -589,7 +869,7 @@ describe("DocWen Machine Protocol client", () => {
       } else {
         // Upstream traces contain illustrative hashes. Bind it to the real staged byte.
         const artifact = params.bundle.artifacts[0];
-        writeFileSync(path.join(invocation.staging, artifact.locator), "x");
+        serverState.stageArtifact = artifact.locator;
         artifact.sha256 = createHash("sha256").update("x").digest("hex");
         if (mode === "valid") params.diagnostics[0].artifact_id = artifact.artifact_id;
       }
@@ -599,8 +879,8 @@ describe("DocWen Machine Protocol client", () => {
         await expect(operation).resolves.toMatchObject({ diagnostics: params.diagnostics });
       } else {
         await expect(operation).rejects.toMatchObject({
-          code: "docwen_machine_protocol_error",
-          message: "terminal diagnostic references an undelivered artifact",
+          code: "docwen_machine_integrity_error",
+          details: { reason: "invalid_diagnostic" },
         });
       }
     },
@@ -632,7 +912,7 @@ describe("DocWen Machine Protocol client", () => {
         params: {},
         timeoutMs: 1_000,
       }),
-    ).rejects.toMatchObject({ code: "docwen_machine_remote:-32602", message: "Invalid params" });
+    ).rejects.toMatchObject({ code: "docwen_machine_remote:rpc_error", details: { phase: "initialize" } });
     expect(serverState.requests.map(({ method }) => method)).toEqual(["initialize"]);
   });
 
@@ -755,6 +1035,38 @@ describe("DocWen Machine Protocol client", () => {
     expect(environment.DOCWEN_DATA_DIR).toBe(path.resolve("./selected-profile"));
   });
 
+  it("rechecks the exact input after planning and before submitting work", async () => {
+    serverState.behavior = "changed_input";
+    const { options } = await taskInvocation();
+    await expect(runDocWenMachineTask(options)).rejects.toMatchObject({
+      code: "docwen_machine_integrity_error",
+    });
+    expect(serverState.requests.at(-1)?.method).toBe("task/plan");
+    expect(serverState.executeSeen).toBe(false);
+  });
+
+  it("rejects a nonempty stage before sending a plan", async () => {
+    const { options, staging } = await taskInvocation();
+    writeFileSync(path.join(staging, "prior.md"), "prior");
+    await expect(runDocWenMachineTask(options)).rejects.toMatchObject({
+      code: "docwen_machine_integrity_error",
+    });
+    expect(serverState.requests.map((request) => request.method)).toEqual(["initialize", "capability/list"]);
+    expect(readFileSync(path.join(staging, "prior.md"), "utf8")).toBe("prior");
+  });
+
+  it("keeps a private capture independent of later changes to producer output", async () => {
+    const { options, staging } = await taskInvocation();
+    const result = await runDocWenMachineTask(options);
+    const artifact = result.bundle.artifacts[0]!;
+    const original = path.join(staging, artifact.locator);
+    expect(artifact.absolutePath).not.toBe(original);
+    writeFileSync(original, "new producer content");
+    expect(createHash("sha256").update(readFileSync(artifact.absolutePath)).digest("hex")).toBe(
+      artifact.sha256,
+    );
+  });
+
   it("validates every artifact before returning a completed task", async () => {
     const root = await temporaryRoot();
     const input = path.join(root, "input.md");
@@ -797,14 +1109,15 @@ describe("DocWen Machine Protocol client", () => {
     writeFileSync(path.join(root, "document.md"), documentBytes);
     writeFileSync(path.join(root, "node.json"), manifestBytes);
     const document = artifact("document.1", "document.md", documentBytes);
-    document.logical_path = "report/document.md";
+    document.logical_path = "report/report.md";
     const manifest = artifact("resource.manifest", "node.json", manifestBytes, "resource");
+    manifest.media_type = "application/json";
     manifest.logical_path = "report/.docwen/document-node.json";
     const value = {
       schema: "docwen.artifact_bundle.v3",
       bundle_id: "bundle.v2",
       task_id: "task.graph",
-      producer: { name: "DocWen", product_version: "0.9.0", machine_protocol: "docwen.machine.v2" },
+      producer: { name: "DocWen", product_version: "0.24.2", machine_protocol: "docwen.machine.v2" },
       layout_schema: "docwen.document_node.v1",
       artifacts: [document, manifest],
       entries: [{ artifact_id: "document.1", role: "primary", ordinal: 0, preferred: true }],
@@ -822,7 +1135,7 @@ describe("DocWen Machine Protocol client", () => {
       schema: "docwen.artifact_bundle.v3",
       layout_schema: "docwen.document_node.v1",
       artifacts: [
-        { artifact_id: "document.1", logical_path: "report/document.md" },
+        { artifact_id: "document.1", logical_path: "report/report.md" },
         { artifact_id: "resource.manifest", logical_path: "report/.docwen/document-node.json" },
       ],
     });
@@ -831,9 +1144,14 @@ describe("DocWen Machine Protocol client", () => {
       validateArtifactBundle({ ...value, schema: "docwen.artifact_bundle.v1" }, root, "task.graph"),
     ).rejects.toMatchObject({ code: "docwen_machine_integrity_error" });
 
+    document.logical_path = "report/document.md";
+    await expect(validateArtifactBundle(value, root, "task.graph")).rejects.toMatchObject({
+      code: "docwen_machine_integrity_error",
+    });
+
     delete document.logical_path;
     await expect(validateArtifactBundle(value, root, "task.graph")).rejects.toMatchObject({
-      code: "docwen_machine_protocol_error",
+      code: "docwen_machine_integrity_error",
     });
   });
 
@@ -847,14 +1165,20 @@ describe("DocWen Machine Protocol client", () => {
       validateArtifactBundle(bundle(countArtifacts, []), root, "task.graph"),
     ).rejects.toMatchObject({
       code: "docwen_machine_output_limit",
-      details: { artifactCount: 257, artifactCountLimit: 256 },
+      message: "bundle_limit",
     });
 
     const tooLarge = artifact("artifact.large", "large.md", empty);
     tooLarge.size_bytes = 512 * 1024 * 1024 + 1;
-    await expect(validateArtifactBundle(bundle([tooLarge], []), root, "task.graph")).rejects.toMatchObject({
+    await expect(
+      validateArtifactBundle(
+        bundle([tooLarge], [{ artifact_id: "artifact.large", role: "primary", ordinal: 0, preferred: true }]),
+        root,
+        "task.graph",
+      ),
+    ).rejects.toMatchObject({
       code: "docwen_machine_output_limit",
-      details: { artifactBytesLimit: 512 * 1024 * 1024 },
+      message: "bundle_limit",
     });
 
     const aggregate = Array.from({ length: 3 }, (_, index) => {
@@ -862,9 +1186,17 @@ describe("DocWen Machine Protocol client", () => {
       value.size_bytes = 400 * 1024 * 1024;
       return value;
     });
-    await expect(validateArtifactBundle(bundle(aggregate, []), root, "task.graph")).rejects.toMatchObject({
+    await expect(
+      validateArtifactBundle(
+        bundle(aggregate, [
+          { artifact_id: "artifact.total.0", role: "primary", ordinal: 0, preferred: true },
+        ]),
+        root,
+        "task.graph",
+      ),
+    ).rejects.toMatchObject({
       code: "docwen_machine_output_limit",
-      details: { artifactBundleBytesLimit: 1024 * 1024 * 1024 },
+      message: "bundle_limit",
     });
   });
 
@@ -896,7 +1228,7 @@ describe("DocWen Machine Protocol client", () => {
       if (phase !== "before_start") controller.abort(timeout);
       await expect(operation).rejects.toBe(timeout);
       expect(terminateProcessTreeMock).toHaveBeenCalledTimes(phase === "before_start" ? 0 : 1);
-      expect(serverState.cancelRequests).toBe(0);
+      expect(serverState.cancelRequests).toBe(phase === "accepted" ? 1 : 0);
     },
   );
 
@@ -955,6 +1287,133 @@ describe("DocWen Machine Protocol client", () => {
       expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
     }
   });
+
+  it.each(merges)("plans and publishes two ordered sources through $tool", async (merge) => {
+    const root = await realpath(await temporaryRoot());
+    const binaryPath = path.join(root, process.platform === "win32" ? "DocWenCLI.exe" : "DocWenCLI");
+    writeFileSync(binaryPath, "synthetic", { mode: 0o700 });
+    const inputs = merge.inputs.map((logicalPath) => {
+      const file = path.join(root, logicalPath);
+      writeFileSync(file, logicalPath);
+      return { file, logicalPath, kind: "resource", role: "source" };
+    });
+    const outputDir = path.join(root, "merged");
+    serverState.behavior = merge.tool;
+    const result = await executeDocWenTool(
+      merge.tool,
+      { inputs, outputDir, ...merge.params },
+      { binaryPath, writeTools: [merge.tool] },
+    );
+    const output = path.join(outputDir, merge.output);
+    expect(result).toMatchObject({
+      status: "success",
+      output: { preferred_artifact: output, artifacts: [output] },
+    });
+    expect(serverState.requests.find((item) => item.method === "task/plan")?.params).toMatchObject({
+      capability_id: merge.id,
+      options: merge.options,
+      inputs: merge.inputs.map((logical_path, index) => ({
+        logical_path,
+        role: "source",
+        kind: "resource",
+        media_type: merge.media[index] ?? merge.media[0],
+      })),
+    });
+    expect(readFileSync(output, "utf8")).toBe("# output\n");
+  });
+
+  it.each(["late owner", "replaced workspace", "late callback", "lost owner"])(
+    "quarantines a cancelled tool until its %s settles",
+    async (mode) => {
+      const root = await temporaryRoot();
+      const binaryPath = path.join(root, process.platform === "win32" ? "DocWenCLI.exe" : "DocWenCLI");
+      writeFileSync(binaryPath, "synthetic", { mode: 0o700 });
+      const file = path.join(root, "note.md");
+      writeFileSync(file, "# Note");
+      const outputDir = path.join(root, "output");
+      const controller = new AbortController();
+      let release!: () => void;
+      const wait = new Promise<void>((done) => {
+        release = done;
+      });
+      let reading = false;
+      if (mode === "late callback") {
+        serverState.reading = () => {
+          reading = true;
+          return wait;
+        };
+      } else {
+        serverState.behavior = "hang_task";
+        serverState.completion =
+          mode === "lost owner"
+            ? wait.then(() => {
+                throw new Error("supervisor lost");
+              })
+            : wait;
+        terminateProcessTreeMock.mockRejectedValueOnce(
+          new ProcessTreeTerminationError("linux_owner_unconfirmed", "late owner"),
+        );
+      }
+      const run = (signal?: AbortSignal) =>
+        executeDocWenTool(
+          "docwen_number_markdown",
+          { file, operation: "add", outputDir },
+          { binaryPath, writeTools: ["docwen_number_markdown"] },
+          signal,
+        );
+      const operation = run(controller.signal);
+      try {
+        await vi.waitFor(() =>
+          expect(mode === "late callback" ? reading : serverState.executeSeen).toBe(true),
+        );
+        controller.abort();
+        const result = (await operation) as {
+          cleanup: { staging_paths: string[] };
+          diagnostic_summary: unknown;
+        };
+        expect(result).toMatchObject({
+          status: "failed",
+          error: { code: "docwen_machine_cancelled" },
+          publication: { state: "not_published", retry: "do_not_retry" },
+          cleanup: { release_pending: true },
+        });
+        const staged = result.cleanup.staging_paths[0]!;
+        expect(await readdir(staged)).toContain("output");
+        expect(JSON.stringify(result.diagnostic_summary)).not.toContain(staged);
+        if (mode !== "late callback")
+          expect(result.diagnostic_summary).toMatchObject({
+            process_cleanup: { reason: "linux_owner_unconfirmed" },
+          });
+        expect(await run()).toMatchObject({ error: { code: "docwen_machine_recovery_pending" } });
+        expect(spawnMock).toHaveBeenCalledTimes(1);
+        if (mode === "replaced workspace") {
+          await rename(staged, path.join(root, "displaced"));
+          await mkdir(staged);
+          temporaryRoots.push(staged);
+          writeFileSync(path.join(staged, "owner.txt"), "foreign");
+        }
+        serverState.behavior = "normal";
+        serverState.reading = undefined;
+        release();
+        if (mode === "lost owner") {
+          temporaryRoots.push(staged);
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          expect(await run()).toMatchObject({ error: { code: "docwen_machine_recovery_pending" } });
+          expect(await readdir(staged)).toContain("output");
+          expect(spawnMock).toHaveBeenCalledTimes(1);
+          return;
+        }
+        if (mode !== "replaced workspace")
+          await vi.waitFor(async () => expect(readdir(staged)).rejects.toMatchObject({ code: "ENOENT" }));
+        await vi.waitFor(async () => expect(await run()).toMatchObject({ status: "success" }));
+        expect(spawnMock).toHaveBeenCalledTimes(2);
+        if (mode === "replaced workspace") expect(await readdir(staged)).toEqual(["owner.txt"]);
+      } finally {
+        release();
+        controller.abort();
+      }
+    },
+  );
 
   it("requests task cancellation, rejects the terminal state, and terminates the process tree", async () => {
     serverState.behavior = "hang_task";
@@ -1030,6 +1489,34 @@ describe("DocWen Machine Protocol client", () => {
     expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["stderr_log", "stderr_at_limit"])("accepts bounded logs without exposing %s", async (behavior) => {
+    serverState.behavior = behavior;
+    const response = await runDocWenMachineQuery({
+      binaryPath: "C:\\DocWen\\DocWenCLI.exe",
+      method: "health/check",
+      params: {},
+      timeoutMs: 1_000,
+    });
+    expect(response.result).toEqual({ all_ok: true, checks: [] });
+    expect(JSON.stringify(response)).not.toContain("private");
+  });
+
+  it("rejects a split protocol frame among stderr logs without echoing them", async () => {
+    serverState.behavior = "stderr_frame";
+    await expect(
+      runDocWenMachineQuery({
+        binaryPath: "C:\\DocWen\\DocWenCLI.exe",
+        method: "health/check",
+        params: {},
+        timeoutMs: 1_000,
+      }),
+    ).rejects.toMatchObject({
+      code: "docwen_machine_protocol_error",
+      message: "DocWen Machine operation failed.",
+      details: { phase: "stderr", reason: "stderr_frame" },
+    });
+  });
+
   it("fails closed on stderr overflow and terminates the process tree", async () => {
     serverState.behavior = "stderr_overflow";
     await expect(
@@ -1039,7 +1526,10 @@ describe("DocWen Machine Protocol client", () => {
         params: {},
         timeoutMs: 1_000,
       }),
-    ).rejects.toMatchObject({ code: "docwen_machine_output_limit" });
+    ).rejects.toMatchObject({
+      code: "docwen_machine_output_limit",
+      details: { phase: "stderr", reason: "stderr_limit" },
+    });
     expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
   });
 
@@ -1067,7 +1557,12 @@ describe("DocWen Machine Protocol client", () => {
               timeoutMs: 1_000,
             });
       const error = await operation.catch((failure: unknown) => failure);
-      expect(error).toMatchObject({ code: "docwen_machine_remote:conversion_failed" });
+      expect(error).toMatchObject({
+        code:
+          behavior === "remote_rpc_cleanup"
+            ? "docwen_machine_remote:rpc_error"
+            : "docwen_machine_remote:conversion_failed",
+      });
       expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
       const publication = newPublication();
       const wrapped = publicationFailure(publicationFailure(error, publication), publication);

@@ -1,8 +1,31 @@
-import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import { DocWenMachineError } from "./machine-client.js";
 import { publishPathNoReplace } from "./publish-path.js";
-import { cleanupPublicationPath, isErrno, newPublication, publicationFailure } from "./publication.js";
+import {
+  assertDirectoryIdentity,
+  cleanupPublicationPath,
+  isErrno,
+  newPublication,
+  publicationFailure,
+  readDirectoryIdentity,
+  type DirectoryIdentity,
+} from "./publication.js";
+
+export async function findOutputParent(
+  destination: string,
+  signal?: AbortSignal,
+): Promise<DirectoryIdentity> {
+  let parent = path.dirname(destination);
+  while (true) {
+    try {
+      return await readDirectoryIdentity(parent, signal);
+    } catch (error) {
+      if (!isErrno(error, "ENOENT") || path.dirname(parent) === parent) throw error;
+      parent = path.dirname(parent);
+    }
+  }
+}
 
 /** Test the real filesystem with private entries before starting expensive work.
  * Commit-time publication and identity checks remain authoritative. */
@@ -10,31 +33,18 @@ export async function preflightPublication(
   destination: string,
   kind: "file" | "directory",
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<DirectoryIdentity> {
   const publication = newPublication();
   let root: string | undefined;
-  let identity: { dev: bigint; ino: bigint } | undefined;
+  let identity: DirectoryIdentity | undefined;
+  let parent: DirectoryIdentity | undefined;
   let failure: unknown;
   try {
     signal?.throwIfAborted();
-    let parent = path.dirname(destination);
-    while (true) {
-      try {
-        const stat = await lstat(parent);
-        if (!stat.isDirectory() || stat.isSymbolicLink()) {
-          throw new DocWenMachineError(
-            "docwen_output_not_directory",
-            "Output parent must be a real directory.",
-          );
-        }
-        break;
-      } catch (error) {
-        if (!isErrno(error, "ENOENT") || path.dirname(parent) === parent) throw error;
-        parent = path.dirname(parent);
-      }
-    }
-    root = await mkdtemp(path.join(parent, ".docwen-preflight-"));
-    identity = await lstat(root, { bigint: true });
+    parent = await findOutputParent(destination, signal);
+    signal?.throwIfAborted();
+    root = await mkdtemp(path.join(parent.canonicalPath, ".docwen-preflight-"));
+    identity = await readDirectoryIdentity(root);
     const source = path.join(root, "source");
     const target = path.join(root, "target");
     if (kind === "directory") await mkdir(source);
@@ -47,6 +57,7 @@ export async function preflightPublication(
     } catch (error) {
       if (!isErrno(error, "EEXIST") && !isErrno(error, "ENOTEMPTY")) throw error;
     }
+    await assertDirectoryIdentity(parent);
     signal?.throwIfAborted();
   } catch (error) {
     const unsupported = ["ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EINVAL", "EXDEV"].some((code) =>
@@ -60,23 +71,9 @@ export async function preflightPublication(
         )
       : error;
   } finally {
-    if (root) {
-      await cleanupPublicationPath(root, publication, "staging_cleanup_failed", async (target) => {
-        const current = await lstat(target, { bigint: true });
-        if (
-          !identity ||
-          !current.isDirectory() ||
-          current.isSymbolicLink() ||
-          current.dev !== identity.dev ||
-          current.ino !== identity.ino
-        ) {
-          throw new Error("Output probe identity changed; the directory was preserved.");
-        }
-        await rm(target, { recursive: true, force: true });
-      });
-    }
+    if (root) await cleanupPublicationPath(identity, publication);
   }
-  if (failure || publication.warnings.length > 0) {
+  if (!parent || failure || publication.warnings.length > 0) {
     throw publicationFailure(
       failure ??
         new DocWenMachineError(
@@ -86,4 +83,5 @@ export async function preflightPublication(
       publication,
     );
   }
+  return parent;
 }

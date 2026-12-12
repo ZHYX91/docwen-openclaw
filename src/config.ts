@@ -1,4 +1,6 @@
-import { Type } from "typebox";
+import { Type, type Static } from "typebox";
+import { Check } from "typebox/value";
+import { WRITE_TOOL_NAMES } from "./tools/catalog.js";
 
 export const SUPPORTED_LANGUAGES = [
   "auto",
@@ -18,6 +20,12 @@ export const SUPPORTED_LANGUAGES = [
 
 export const docwenConfigSchema = Type.Object(
   {
+    writeTools: Type.Optional(
+      Type.Array(Type.Enum(WRITE_TOOL_NAMES), {
+        uniqueItems: true,
+        default: [],
+      }),
+    ),
     binaryPath: Type.Optional(Type.String({ minLength: 1 })),
     language: Type.Optional(
       Type.Union(
@@ -45,9 +53,13 @@ export const docwenConfigSchema = Type.Object(
   { additionalProperties: false },
 );
 
-export type DocWenPluginConfig = {
-  binaryPath?: string;
-  language?: (typeof SUPPORTED_LANGUAGES)[number];
-  readTimeoutMs?: number;
-  writeTimeoutMs?: number;
-};
+export type DocWenPluginConfig = Static<typeof docwenConfigSchema>;
+
+// Host policy may select every optional tool. Never infer plugin grants from a profile.
+export function canWrite(config: DocWenPluginConfig, tool: string): boolean {
+  return (
+    Check(docwenConfigSchema, config) &&
+    Object.hasOwn(config, "writeTools") &&
+    config.writeTools?.some((name) => name === tool) === true
+  );
+}

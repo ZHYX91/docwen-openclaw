@@ -1,0 +1,138 @@
+name: Source Gateway integration (not release approval)
+
+on:
+  workflow_call:
+    inputs:
+      core_commit:
+        description: "Optional exact ZHYX91/docwen source commit; default uses fixed published Core"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  gateway-source:
+    name: Source Gateway integration on ${{ matrix.os }} (not release approval)
+    strategy:
+      fail-fast: false
+      matrix:
+        # The optional source launcher is POSIX-only. Never substitute a released Core for it.
+        os: ${{ fromJSON(inputs.core_commit && '["ubuntu-24.04"]' || '["ubuntu-24.04","windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      CORE_COMMIT: ${{ inputs.core_commit || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Validate the optional source integration identity
+        if: env.CORE_COMMIT != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CORE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+      - name: Check out the exact Core source for integration only
+        if: env.CORE_COMMIT != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ZHYX91/docwen
+          ref: ${{ env.CORE_COMMIT }}
+          path: .acceptance-runtime/source-core
+          persist-credentials: false
+      - name: Set up the pinned Core source toolchain
+        if: env.CORE_COMMIT != ''
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+        with:
+          version: "0.12.0"
+          python-version: "3.12.13"
+          enable-cache: true
+      - name: Prepare the frozen source CLI and synthetic fixtures
+        if: env.CORE_COMMIT != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_core="$GITHUB_WORKSPACE/.acceptance-runtime/source-core"
+          test "$(git -C "$source_core" rev-parse HEAD)" = "$CORE_COMMIT"
+          uv sync --frozen --project "$source_core"
+          "$source_core/.venv/bin/python" scripts/prepare-source-core.py "$source_core" "$CORE_COMMIT" "$RUNNER_TEMP/source-core"
+      - name: Install the same pinned source-test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          package_manager="$(node -p 'require("./package.json").packageManager')"
+          [[ "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          npm install --global "$package_manager"
+          test "$(npm --version)" = "${package_manager#npm@}"
+          node scripts/prepare-client.mjs
+          npm ci
+          npm run build
+      - name: Exercise Gateway process and profile isolation
+        run: python -B scripts/test_gateway_process.py
+      - name: Fetch the fixed published Core bytes on Ubuntu
+        if: runner.os == 'Linux' && env.CORE_COMMIT == ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/DocWenCLI-0.24.2-linux-x64.tar.gz"
+          curl --fail --location --retry 2 --output "$archive" https://github.com/ZHYX91/docwen/releases/download/0.24.2/DocWenCLI-0.24.2-linux-x64.tar.gz
+          echo "a3d054f62024296bbb076ccf370fae0d892c075ca123d687bdbbc8f83ea33211  $archive" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/docwen-core"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/docwen-core" --no-same-owner
+      - name: Exercise the fixed Windows package through the native Gateway
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archive = "$env:RUNNER_TEMP/DocWen-windows-x64.zip"
+          Invoke-WebRequest -Uri "https://github.com/ZHYX91/docwen/releases/download/0.24.2/DocWen-windows-x64.zip" -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne "6bee58291744b122eb8b3a0a3a177c45c4b74b6267328b12f38aa3714b6885fc") {
+            throw "Published Windows Core digest mismatch"
+          }
+          $extract = "$env:RUNNER_TEMP/docwen-core"
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract
+          $cli = @(Get-ChildItem -LiteralPath $extract -Recurse -File -Filter "DocWenCLI.exe")
+          if ($cli.Count -ne 1) { throw "Expected one packaged Windows CLI" }
+          npm run test:gateway-source -- "$env:RUNNER_TEMP/source-plugin" $cli[0].FullName 0.24.2 "$env:RUNNER_TEMP/gateway-source-evidence"
+      - name: Exercise registered tools and independently inspect their files
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$CORE_COMMIT" ]]; then
+            binary="$RUNNER_TEMP/source-core/DocWenCLI"
+            version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$RUNNER_TEMP/source-core/SOURCE_CORE.json")"
+            test -x "$binary"
+            npm run test:gateway-source -- "$RUNNER_TEMP/source-plugin" "$binary" "$version" "$RUNNER_TEMP/gateway-source-evidence" "$RUNNER_TEMP/source-core"
+          else
+            binary="$RUNNER_TEMP/docwen-core/DocWenCLI-0.24.2-linux-x64/DocWenCLI"
+            test -x "$binary"
+            npm run test:gateway-source -- "$RUNNER_TEMP/source-plugin" "$binary" 0.24.2 "$RUNNER_TEMP/gateway-source-evidence"
+          fi
+      - name: Retain synthetic integration outputs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: source-gateway-evidence-${{ runner.os }}-${{ github.sha }}
+          path: ${{ runner.temp }}/gateway-source-evidence
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Retain source identities even when Gateway checks fail
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: source-integration-identities-${{ runner.os }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/source-core/SOURCE_CORE.json
+            ${{ runner.temp }}/source-plugin/SOURCE_PACKAGE.json
+          if-no-files-found: warn
+          retention-days: 7

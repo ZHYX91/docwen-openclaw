@@ -12,7 +12,7 @@ Kiểm tra tệp bằng `docwen_inspect`.
 { "file": "C:\\Documents\\report.docx" }
 ```
 
-Chạy `docwen_convert` và chọn một thư mục đầu ra mới. Tệp Word gốc được giữ nguyên. Chỉ dùng `overwrite: true` nếu muốn thay thế toàn bộ thư mục đầu ra hiện có.
+Chạy `docwen_convert` và chọn một thư mục đầu ra mới. Tệp Word gốc được giữ nguyên.
 
 ```json
 {
@@ -64,6 +64,6 @@ Nếu ứng dụng đã có tài liệu được phân tích cùng kế hoạch 
 
 Các tệp đã lưu được liệt kê trong `output.artifacts`. Khi di chuyển tệp Markdown, hãy chuyển cả ảnh và giữ nguyên cấu trúc thư mục. Nếu có nhiều tệp kết quả ngang hàng, `output.preferred_artifact` có thể là `null`.
 
-Khi thấy `warning` cùng với `published`, các tệp đã được lưu. Nếu thấy `unconfirmed`, hãy kiểm tra các đường dẫn khôi phục trước khi chạy lại hoặc xóa tệp. Khi báo lỗi, chỉ chia sẻ `diagnostic_summary`. Kết quả đầy đủ có thể chứa đường dẫn hoặc nội dung tài liệu.
+Khi thấy `warning` cùng với `published`, các tệp đã được lưu. Nếu thấy `unconfirmed`, hãy kiểm tra các đường dẫn khôi phục trước khi chạy lại hoặc xóa tệp. Khi báo lỗi, chỉ chia sẻ `diagnostic_summary`. Đường dẫn đầu ra hoặc khôi phục được liệt kê riêng trong kết quả.
 
 Nếu `docwen_info` trả về `docwen_machine_host_unsupported` trong bộ chứa Linux, hãy kiểm tra xem tiến trình Gateway có đọc được danh sách tiến trình con trong `/proc` hay không. Hãy chạy lại phép chuyển đổi trên máy chủ được hỗ trợ và cho phép đọc các danh sách này.

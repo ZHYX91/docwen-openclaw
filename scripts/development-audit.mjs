@@ -3,12 +3,13 @@ import console from "node:console";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { assessDevelopmentAudit } from "./audit-policy.mjs";
+import { assessDevelopmentAudit, EXCEPTION_EXPIRES } from "./audit-policy.mjs";
 
 export const DEVELOPMENT_AUDIT_ARGS = ["audit", "--include=dev", "--audit-level=moderate", "--json"];
 
-export function runDevelopmentAudit(repoRoot, npmCli, environment) {
-  const result = spawnSync(process.execPath, [npmCli, ...DEVELOPMENT_AUDIT_ARGS], {
+export function runDevelopmentAudit(repoRoot, npmCli, environment, { lockOnly = false } = {}) {
+  const args = lockOnly ? [...DEVELOPMENT_AUDIT_ARGS, "--package-lock-only"] : DEVELOPMENT_AUDIT_ARGS;
+  const result = spawnSync(process.execPath, [npmCli, ...args], {
     cwd: repoRoot,
     env: environment,
     shell: false,
@@ -28,10 +29,10 @@ export function runDevelopmentAudit(repoRoot, npmCli, environment) {
     const assessment = assessDevelopmentAudit(report, lock);
     if (result.status === 1 && assessment.accepted === 0)
       throw new Error("dependency_audit_exit_inconsistent");
-    console.log(JSON.stringify({ developmentAudit: assessment, exceptionExpires: "2026-12-10T00:00:00Z" }));
-    return 0;
+    console.log(JSON.stringify({ developmentAudit: assessment, exceptionExpires: EXCEPTION_EXPIRES }));
+    return { status: 0, assessment };
   } catch (error) {
     console.error(error.message);
-    return 1;
+    return { status: 1 };
   }
 }

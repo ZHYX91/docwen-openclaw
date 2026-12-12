@@ -1,3 +1,17 @@
+import { createHash } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import * as path from "node:path";
+// Only conformance tests use the package-internal graph validator for fixtures without a Machine route.
+import { validateGraph } from "../machine-runtime/bundle-graph.js";
+import { decodeFrames, encodeFrame, type Capture } from "../machine-runtime/index.js";
+import {
+  machineStage,
+  delivery,
+  DocWenMachineError,
+  type JsonObject,
+  type ValidatedArtifactBundle,
+} from "./machine-client.js";
+
 // Consumer-authored rich numbering examples; normalized input IDs and source ranges are test data.
 // Normative, revision-bound wire examples are in contracts/docwen; this file is not generated.
 export const EXACT_TWO_MARKDOWN_TO_DOCX_CAPABILITY = {
@@ -328,3 +342,130 @@ export const NUMBERING_PLAN = {
     ],
   },
 };
+
+export async function oneArtifactBundle(
+  workspace: string,
+  name: string,
+  content: string,
+): Promise<ValidatedArtifactBundle> {
+  const staging = path.join(workspace, `staging-${name}`);
+  const artifactPath = path.join(staging, "result.md");
+  const bytes = Buffer.from(content, "utf8");
+  await mkdir(staging);
+  await writeFile(artifactPath, bytes);
+  return {
+    schema: "docwen.artifact_bundle.v3",
+    bundle_id: `bundle.${name}`,
+    task_id: `task.${name}`,
+    producer: { name: "DocWen", product_version: "0.9.0", machine_protocol: "docwen.machine.v2" },
+    layout_schema: "docwen.artifact_layout.v1",
+    artifacts: [
+      {
+        artifact_id: `artifact.${name}`,
+        kind: "document",
+        locator: "result.md",
+        logical_path: "result.md",
+        suggested_name: "result.md",
+        media_type: "text/markdown",
+        size_bytes: bytes.length,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        absolutePath: artifactPath,
+      },
+    ],
+    entries: [{ artifact_id: `artifact.${name}`, role: "primary", ordinal: 0, preferred: true }],
+    relations: [],
+  };
+}
+
+export const methods = [
+  "initialize",
+  "capability/list",
+  "health/check",
+  "file/inspect",
+  "resource/list",
+  "gui/status",
+  "gui/activate",
+  "gui/open",
+  "task/plan",
+  "task/execute",
+  "task/cancel",
+];
+export const transform = {
+  capability_id: "transform.markdown.heading_numbering",
+  operation: "transform",
+  input_shape: {
+    slots: [{ role: "source", kind: "document", media_types: ["text/markdown"], min_items: 1, max_items: 1 }],
+    undeclared_roles: "reject",
+  },
+  output_media_types: ["text/markdown"],
+  output_shape: { cardinality: "one", artifact_kinds: ["document"], relation_types: [], atomic_bundle: true },
+  options_schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: { remove_numbering: { type: "boolean" }, add_numbering: { type: "boolean" } },
+  },
+  availability: "available",
+  dependencies: [],
+  limitations: [],
+};
+
+export function encodeMachineFrame(value: JsonObject) {
+  return Buffer.from(encodeFrame(JSON.parse(JSON.stringify(value))));
+}
+export async function decode(chunks: Buffer[]) {
+  const messages: JsonObject[] = [];
+  for await (const message of decodeFrames(
+    (async function* () {
+      yield* chunks;
+    })(),
+  ))
+    messages.push(message);
+  return messages;
+}
+
+// These protocol-neutral Bundle v3 samples do not satisfy a specific task plan.
+export async function validateArtifactBundle(value: unknown, root: string, task: string) {
+  try {
+    const bundle = validateGraph(value, {
+      artifacts: 256,
+      entries: 256,
+      relations: 65536,
+      artifactBytes: 512 * 1024 * 1024,
+      totalBytes: 1024 ** 3,
+    });
+    if (bundle.task_id !== task) throw new DocWenMachineError("docwen_machine_integrity_error", "Wrong task");
+    const stage = await machineStage(root, root);
+    const captures = new Map<string, Capture>();
+    const identities = new Set<string>();
+    const signal = new AbortController().signal;
+    for (const item of bundle.artifacts) {
+      const capture = await stage.capture(item.locator, item.size_bytes, signal);
+      if (
+        capture.sha256 !== item.sha256 ||
+        capture.bytes !== item.size_bytes ||
+        identities.has(capture.identity)
+      )
+        throw new DocWenMachineError("docwen_machine_integrity_error", "Capture mismatch");
+      identities.add(capture.identity);
+      captures.set(item.artifact_id, capture);
+    }
+    return delivery({
+      bundle,
+      captures,
+      diagnostics: [],
+      metrics: { duration_ms: 0, input_bytes: 0, output_bytes: 0 },
+    });
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      !("code" in error) ||
+      !["invalid_bundle", "invalid_artifact", "bundle_limit"].includes(String(error.code))
+    )
+      throw error;
+    const limit = error.code === "bundle_limit";
+    throw new DocWenMachineError(
+      limit ? "docwen_machine_output_limit" : "docwen_machine_integrity_error",
+      limit ? "bundle_limit" : "invalid_bundle",
+    );
+  }
+}

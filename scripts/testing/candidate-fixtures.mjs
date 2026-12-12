@@ -34,11 +34,11 @@ export function corePin() {
   return {
     schema: "docwen.openclaw.core_release.v2",
     repository: "ZHYX91/docwen",
-    tag: "0.12.0",
-    version: "0.12.0",
+    tag: "0.24.2",
+    version: "0.24.2",
     immutable: true,
     assets: {
-      linux: asset(101, "DocWenCLI-0.12.0-linux-x64.tar.gz", "c"),
+      linux: asset(101, "DocWenCLI-0.24.2-linux-x64.tar.gz", "c"),
       windows: asset(102, "DocWen-windows-x64.zip", "d"),
     },
   };

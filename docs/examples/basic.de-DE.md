@@ -12,7 +12,7 @@ Prüfen Sie die Datei mit `docwen_inspect`.
 { "file": "C:\\Documents\\report.docx" }
 ```
 
-Rufen Sie `docwen_convert` mit einem neuen Ausgabeordner auf. Das Word-Original bleibt erhalten. Verwenden Sie `overwrite: true` nur, wenn der vorhandene Ausgabeordner vollständig ersetzt werden soll.
+Rufen Sie `docwen_convert` mit einem neuen Ausgabeordner auf. Das Word-Original bleibt erhalten.
 
 ```json
 {
@@ -64,6 +64,6 @@ Für Anwendungen, die ein bereits analysiertes Dokument und einen Nummerierungsp
 
 Die gespeicherten Dateien stehen unter `output.artifacts`. Verschieben Sie die Bilder mit der Markdown-Datei und behalten Sie die Ordnerstruktur bei. Bei gleichrangigen Ergebnissen kann `output.preferred_artifact` den Wert `null` haben.
 
-Bei `warning` und `published` sind die Dateien bereits gespeichert. Prüfen Sie bei `unconfirmed` die angegebenen Wiederherstellungspfade, bevor Sie den Vorgang wiederholen oder Dateien löschen. Teilen Sie für eine Fehlermeldung nur `diagnostic_summary`. Das vollständige Ergebnis kann Pfade oder Dokumenttext enthalten.
+Bei `warning` und `published` sind die Dateien bereits gespeichert. Prüfen Sie bei `unconfirmed` die angegebenen Wiederherstellungspfade, bevor Sie den Vorgang wiederholen oder Dateien löschen. Teilen Sie für eine Fehlermeldung nur `diagnostic_summary`. Ausgabe- oder Wiederherstellungspfade stehen separat im Ergebnis.
 
 Meldet `docwen_info` in einem Linux-Container `docwen_machine_host_unsupported`, prüfen Sie, ob der Gateway-Prozess die Listen der Kindprozesse unter `/proc` lesen kann. Führen Sie die Konvertierung auf einem unterstützten Host aus, auf dem diese Listen lesbar sind.

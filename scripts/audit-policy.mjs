@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 
 // See docs/dependency-audit.md. This is a reviewed snapshot, not a severity bypass.
-const LOCK_SHA256 = "977576b75f05956b90b06a5d1b75b247ca36bc866001c0f7845304f99ad1ac09";
-const EXPIRES = Date.parse("2026-12-10T00:00:00Z");
+const LOCK_SHA256 = "e5f577e01aaad338490aeb6702467a4d47824a806361747c0955fdb1efcf8c21";
+export const EXCEPTION_EXPIRES = "2026-12-10T00:00:00Z";
 const EXCEPTIONS = {
   glob: {
     url: "https://github.com/advisories/GHSA-3g3m-2fjr-6pw4",
@@ -11,7 +11,6 @@ const EXCEPTIONS = {
   minimatch: {
     url: "https://github.com/advisories/GHSA-g3hv-75wg-m249",
     nodes: {
-      "node_modules/minimatch": "10.2.6",
       "node_modules/npm/node_modules/minimatch": "10.2.5",
     },
   },
@@ -40,7 +39,7 @@ export function assessDevelopmentAudit(report, lock, now = Date.now()) {
       fail("severity_counts_invalid");
   }
   if (entries.length === 0) return { accepted: 0, advisories: [] };
-  if (!Number.isFinite(now) || now >= EXPIRES) fail("exception_expired");
+  if (!Number.isFinite(now) || now >= Date.parse(EXCEPTION_EXPIRES)) fail("exception_expired");
   const hash = createHash("sha256").update(JSON.stringify(lock)).digest("hex");
   if (hash !== LOCK_SHA256) fail("lock_changed");
   const proven = new Set();

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: DocWen core issues
+  - name: Report a sensitive issue privately
+    url: https://github.com/ZHYX91/docwen-openclaw/security/advisories/new
+    about: Use this private form for all sensitive matters and suspected vulnerabilities.
+  - name: DocWen Core issues
     url: https://github.com/ZHYX91/docwen/issues
-    about: Report CLI, conversion, OCR, proofreading, or packaging problems that reproduce outside OpenClaw.
-  - name: Security policy
-    url: https://github.com/ZHYX91/docwen-openclaw/security/policy
-    about: Do not disclose vulnerabilities, Gateway configuration, or private file data publicly.
+    about: Report ordinary problems that also occur outside OpenClaw.
