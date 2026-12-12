@@ -9,6 +9,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ProofreadError, TextError } from "../machine-runtime/index.js";
+import { LinuxTargetLaunchError } from "../process/linux-owner.js";
 import type * as ProcessRunner from "../process/runner.js";
 import { ProcessTreeTerminationError } from "../process/runner.js";
 import { executeDocWenTool } from "./client.js";
@@ -587,6 +588,29 @@ describe("DocWen Machine Protocol client", () => {
       details: { phase: "work", reason: cause.code },
     });
     expect(serverState.requests.map((request) => request.method)).toEqual(["initialize"]);
+    expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains a supervisor launch failure delivered after stdout EOF", async () => {
+    serverState.completion = Promise.resolve();
+    const child = new FakeChild();
+    child.stdin.removeAllListeners("data");
+    spawnMock.mockImplementationOnce(() => {
+      queueMicrotask(() => child.stdout.end());
+      return child;
+    });
+    terminateProcessTreeMock.mockImplementationOnce(async () => {
+      child.emit("error", new LinuxTargetLaunchError());
+      child.kill();
+    });
+    await expect(
+      runDocWenMachineQuery({
+        binaryPath: "/missing/DocWenCLI",
+        method: "health/check",
+        params: {},
+        timeoutMs: 1_000,
+      }),
+    ).rejects.toMatchObject({ code: "docwen_machine_spawn_failed" });
     expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
   });
 

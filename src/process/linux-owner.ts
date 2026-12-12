@@ -24,6 +24,11 @@ export type LinuxOwner = Readonly<{
 }>;
 
 export class LinuxOwnerUnsupportedError extends Error {}
+export class LinuxTargetLaunchError extends Error {
+  constructor() {
+    super("Linux Machine owner could not start the configured executable.");
+  }
+}
 
 const imageFailures = new WeakMap<Error, Record<string, string>>();
 export function linuxOwnerErrorDetails(error: unknown): Record<string, string> | undefined {
@@ -197,7 +202,7 @@ export function spawnLinuxOwnedMachine(
         startupError = true;
         stop();
         // A launch error and confirmed teardown are independent outcomes.
-        child.emit("error", new Error("Linux Machine owner could not start the configured executable."));
+        child.emit("error", new LinuxTargetLaunchError());
       } else {
         fail("Linux Machine owner cleanup was not confirmed.");
       }

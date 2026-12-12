@@ -4,7 +4,11 @@ import { lstat, open, realpath, readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import * as path from "node:path";
-import { linuxOwnerErrorDetails, LinuxOwnerUnsupportedError } from "../process/linux-owner.js";
+import {
+  linuxOwnerErrorDetails,
+  LinuxOwnerUnsupportedError,
+  LinuxTargetLaunchError,
+} from "../process/linux-owner.js";
 
 import {
   ProcessTreeTerminationError,
@@ -133,6 +137,7 @@ type Options = {
 };
 type Evidence = {
   local?: Error;
+  launchFailed?: boolean;
   cleanup?: DocWenMachineError;
   terminate?: () => Promise<void>;
   stopped?: Promise<boolean>;
@@ -175,6 +180,9 @@ function ownedProcess(options: Options, evidence: Evidence): Owner {
       resolve({ code, signal: signal ?? null });
     });
     child.on("error", (error) => {
+      // The supervisor acknowledges ownership before exec. Its launch report
+      // can reach the control pipe after stdout EOF or an initialization write failure.
+      if (error instanceof LinuxTargetLaunchError || child.pid === undefined) evidence.launchFailed = true;
       evidence.local ??= localError("docwen_machine_spawn_failed", "DocWen process failed.", error);
       if (child.pid === undefined) finish();
       reject(error);
@@ -354,6 +362,7 @@ async function withSession<T>(
     const cleanup =
       evidence.cleanup ?? (error.close && !error.close.stopped ? cleanupError(error) : undefined);
     const localErrorWins =
+      (evidence.launchFailed && error.category === "transport") ||
       error.category === "host" ||
       error.category === "startup" ||
       error.phase === "exit" ||
