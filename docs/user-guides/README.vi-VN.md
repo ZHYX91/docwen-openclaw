@@ -84,3 +84,7 @@ Dùng `openclaw-config.example.json5` làm mẫu cho cấu trúc cấu hình. Xe
 Cài bản phát hành của plugin từ [trang GitHub Releases](https://github.com/ZHYX91/docwen-openclaw/releases). Để biết cách xây dựng, kiểm thử, xác minh và phát hành một phiên bản, hãy xem [hướng dẫn phát hành dành cho người bảo trì (tiếng Anh)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/releasing.md). Việc cài plugin này không cài đặt hoặc nâng cấp DocWen.
 
 Xem [chi tiết kỹ thuật (tiếng Anh)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md) để biết cách tổ chức các tệp mã nguồn.
+
+## Hỗ trợ và góp ý
+
+Dùng [GitHub Issues](https://github.com/ZHYX91/docwen-openclaw/issues/new/choose) để đặt câu hỏi, báo lỗi và góp ý. Chỉ gửi thông tin nhạy cảm hoặc báo cáo lỗ hổng nghi ngờ qua [biểu mẫu riêng tư](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new). Chỉ chủ sở hữu kho mã và cộng tác viên được mời mới được gửi pull request.

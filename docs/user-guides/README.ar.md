@@ -84,3 +84,7 @@ npx openclaw plugins validate --root . --entry ./dist/index.js
 ثبّت إصدارًا من الإضافة عبر [صفحة GitHub Releases](https://github.com/ZHYX91/docwen-openclaw/releases). لمعرفة خطوات بناء الإصدار واختباره والتحقق منه ونشره، راجع [دليل الإصدار للقائمين على المشروع (بالإنجليزية)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/releasing.md). تثبيت هذه الإضافة لا يثبّت DocWen ولا يحدّثه.
 
 للتعرّف إلى تنظيم ملفات الشفرة المصدرية، راجع [التفاصيل التقنية (بالإنجليزية)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md).
+
+## الدعم والاقتراحات
+
+استخدم [GitHub Issues](https://github.com/ZHYX91/docwen-openclaw/issues/new/choose) للأسئلة والإبلاغ عن الأخطاء وتقديم الاقتراحات. أبلغ عن المسائل الحساسة والثغرات المحتملة حصراً عبر [نموذج الإبلاغ الخاص](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new). يقتصر تقديم طلبات السحب على مالك المستودع والمتعاونين المدعوين.

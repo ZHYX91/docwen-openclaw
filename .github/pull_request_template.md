@@ -1,3 +1,5 @@
+Only the repository owner and invited collaborators may submit pull requests. Use [GitHub Issues](https://github.com/ZHYX91/docwen-openclaw/issues/new/choose) for questions, bug reports and suggestions. For sensitive matters or suspected vulnerabilities, use only [GitHub private vulnerability reporting](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new).
+
 ## Summary
 
 Describe the tool, runtime, packaging, or documentation change.

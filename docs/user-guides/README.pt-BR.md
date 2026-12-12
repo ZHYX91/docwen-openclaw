@@ -84,3 +84,7 @@ Use `openclaw-config.example.json5` como modelo da estrutura de configuração. 
 Instale uma versão do plugin pela [página do GitHub Releases](https://github.com/ZHYX91/docwen-openclaw/releases). Para compilar, testar, verificar e publicar uma versão, consulte o [guia de publicação para responsáveis pelo projeto (em inglês)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/releasing.md). A instalação deste plugin nunca instala nem atualiza o DocWen.
 
 Para ver como os arquivos de código-fonte estão organizados, consulte os [detalhes técnicos (em inglês)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md).
+
+## Ajuda e sugestões
+
+Use [GitHub Issues](https://github.com/ZHYX91/docwen-openclaw/issues/new/choose) para dúvidas, relatos de erros e sugestões. Informe assuntos sensíveis e possíveis vulnerabilidades apenas pelo [formulário privado](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new). Somente o proprietário do repositório e colaboradores convidados podem enviar pull requests.

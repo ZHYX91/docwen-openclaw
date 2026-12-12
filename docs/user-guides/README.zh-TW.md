@@ -84,3 +84,7 @@ npx openclaw plugins validate --root . --entry ./dist/index.js
 從 [GitHub Releases 頁面](https://github.com/ZHYX91/docwen-openclaw/releases)下載並安裝外掛。建置、測試、驗證和發布流程，請見[維護者發布指南（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/releasing.md)。安裝外掛不會安裝或更新 DocWen。
 
 原始碼結構請見[技術說明（英文）](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md)。
+
+## 意見與支援
+
+請透過 [GitHub Issues](https://github.com/ZHYX91/docwen-openclaw/issues/new/choose) 提問、回報問題或提出建議。敏感事項和疑似漏洞僅透過 [GitHub 私密漏洞回報](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new) 提交。僅限儲存庫擁有者與受邀協作者提交 PR。

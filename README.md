@@ -90,3 +90,7 @@ Install a plugin release from the [GitHub Releases page](https://github.com/ZHYX
 For a map of the source files, see the [technical details](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md).
 
 The packaged proofreading-report schema comes from DocWen and retains its AGPL-3.0-or-later license. Its source and license are available in the [pinned contract snapshot](https://github.com/ZHYX91/docwen-openclaw/tree/main/contracts/docwen).
+
+## Support and feedback
+
+Use [GitHub Issues](https://github.com/ZHYX91/docwen-openclaw/issues/new/choose) for questions, bug reports and suggestions. For sensitive matters or suspected vulnerabilities, use only [GitHub private vulnerability reporting](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new). Only the repository owner and invited collaborators may submit pull requests.

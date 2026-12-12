@@ -84,3 +84,7 @@ Orientieren Sie sich für den Aufbau der Konfiguration an `openclaw-config.examp
 Installieren Sie eine Plugin-Version von der [GitHub-Releases-Seite](https://github.com/ZHYX91/docwen-openclaw/releases). Wie Sie eine Version bauen, testen, überprüfen und veröffentlichen, erklärt der [Veröffentlichungsleitfaden für Maintainer (Englisch)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/releasing.md). Die Installation dieses Plugins installiert oder aktualisiert DocWen niemals.
 
 Eine Übersicht der Quelldateien finden Sie in den [technischen Details (Englisch)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md).
+
+## Hilfe und Feedback
+
+Für Fragen, Fehlerberichte und Vorschläge nutzen Sie [GitHub Issues](https://github.com/ZHYX91/docwen-openclaw/issues/new/choose). Melden Sie sensible Anliegen und mögliche Sicherheitslücken ausschließlich über das [private Meldeformular](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new). Nur der Repository-Inhaber und eingeladene Mitwirkende dürfen Pull Requests einreichen.

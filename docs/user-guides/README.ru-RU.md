@@ -84,3 +84,7 @@ npx openclaw plugins validate --root . --entry ./dist/index.js
 Установите выпуск плагина со [страницы GitHub Releases](https://github.com/ZHYX91/docwen-openclaw/releases). Сборка, тестирование, проверка и публикация выпуска описаны в [руководстве по выпуску для сопровождающих (на английском)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/releasing.md). Установка этого плагина никогда не устанавливает и не обновляет DocWen.
 
 Обзор исходных файлов находится в [техническом описании (на английском)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md).
+
+## Вопросы и предложения
+
+Для вопросов, сообщений об ошибках и предложений используйте [GitHub Issues](https://github.com/ZHYX91/docwen-openclaw/issues/new/choose). О конфиденциальных вопросах и возможных уязвимостях сообщайте только через [закрытую форму](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new). Отправлять запросы на слияние могут только владелец репозитория и приглашённые соавторы.

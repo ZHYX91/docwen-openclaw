@@ -6,13 +6,12 @@ labels:
 body:
   - type: markdown
     attributes:
-      value: Remove private file content, paths, Gateway configuration, credentials, and personal data before attaching logs or screenshots.
+      value: This issue is public. Use the [private reporting form](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new) for sensitive concerns or vulnerabilities. Remove document contents, conversations, paths, configuration, credentials and personal data.
   - type: input
     id: versions
     attributes:
       label: Versions
       description: Plugin, OpenClaw, DocWen, Node.js, and operating-system versions
-      placeholder: Plugin 3.0.0; OpenClaw 2026.9.5; DocWen 0.12.0; Node.js 24; Windows 11
     validations:
       required: true
   - type: input

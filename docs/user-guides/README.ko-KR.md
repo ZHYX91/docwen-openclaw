@@ -84,3 +84,7 @@ npx openclaw plugins validate --root . --entry ./dist/index.js
 [GitHub Releases 페이지](https://github.com/ZHYX91/docwen-openclaw/releases)에서 플러그인 릴리스를 설치하세요. 릴리스 빌드, 테스트, 검증, 배포 절차는 [유지보수자용 릴리스 가이드(영어)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/releasing.md)에 나와 있습니다. 이 플러그인을 설치해도 DocWen이 설치되거나 업그레이드되지는 않습니다.
 
 소스 파일의 구성은 [기술 세부 사항(영어)](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/technical-details.md)을 확인하세요.
+
+## 문의 및 제안
+
+질문, 오류 신고, 제안은 [GitHub Issues](https://github.com/ZHYX91/docwen-openclaw/issues/new/choose)에 올려 주세요. 민감한 사안이나 의심되는 취약점은 [비공개 신고 양식](https://github.com/ZHYX91/docwen-openclaw/security/advisories/new)으로만 알려 주세요. 저장소 소유자와 초대받은 협업자만 풀 리퀘스트를 제출할 수 있습니다.
