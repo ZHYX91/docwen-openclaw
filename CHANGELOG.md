@@ -3,6 +3,7 @@
 ## 4.0.0 (unreleased)
 
 - Start read-only on new installs and upgrades, even under the full Gateway profile. List each requested write tool in `plugins.entries.docwen.config.writeTools`. Gateway restrictions continue to apply. Existing paths, language and timeout settings are preserved.
+- Keep discovery complete while excluding unsupported routes from task selection.
 - Embed the shared Machine client and verify the source, report contents and enabled checks before returning Markdown proofreading counts. Keep owned process cleanup active when cancellation occurs during startup.
 - Document [upgrade and recovery](docs/technical-details.md#upgrade-and-recovery), including how to restore the previous Gateway configuration.
 - Require OpenClaw 2026.10.5 and DocWen Core 0.24.2 or later.

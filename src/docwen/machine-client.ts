@@ -14,6 +14,7 @@ import {
 import {
   MachineError,
   withMachine,
+  supportsCapability,
   type Owner,
   type Session,
   type Stage,
@@ -562,16 +563,24 @@ export async function runDocWenMachineTask(options: {
     const read: MachineQuery = async (method, params) => {
       if (method !== "capability/list") return query(session, method, params);
       const result = await session.query("capability/list", params as Params<"capability/list">);
-      capabilities = result.capabilities;
-      return result;
+      // Discovery remains complete for docwen_info. Task selection must ignore
+      // routes whose slots or option defaults this client cannot execute.
+      capabilities = result.capabilities.filter(supportsCapability);
+      return { ...result, capabilities };
     };
     const request = typeof options.request === "function" ? await options.request(read) : options.request;
-    const available = capabilities ?? (await session.query("capability/list", {})).capabilities;
+    const available =
+      capabilities ?? (await session.query("capability/list", {})).capabilities.filter(supportsCapability);
     const capability = available.find((item) => item.capability_id === request.capability_id);
     if (!capability)
       throw new DocWenMachineError(
         "docwen_capability_unsupported",
-        "DocWen does not advertise this operation.",
+        "The installed DocWen and this plugin do not share this operation.",
+      );
+    if (capability.availability === "unavailable")
+      throw new DocWenMachineError(
+        "docwen_capability_unavailable",
+        "The requested DocWen operation is unavailable.",
       );
     const stage = await machineStage(request.output.staging_root.path);
     for (const input of request.inputs)

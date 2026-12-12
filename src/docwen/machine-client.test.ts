@@ -196,7 +196,23 @@ class FakeChild extends EventEmitter {
       return;
     }
     if (message.method === "capability/list") {
-      this.reply(id, { capabilities: [transform] });
+      const route = structuredClone(transform);
+      const capabilities = [route];
+      switch (serverState.behavior) {
+        case "unsupported_route":
+          Object.assign(route.output_shape, { relation_payloads: ["page_resource"] });
+          break;
+        case "unsupported_default":
+          Object.assign(route.options_schema.properties.add_numbering, { default: true });
+          break;
+        case "unavailable_route":
+          route.availability = "unavailable";
+          break;
+        case "mixed_routes":
+          capabilities.push({ ...transform, capability_id: "transform.future" });
+          break;
+      }
+      this.reply(id, { capabilities });
       return;
     }
     if (message.method === "task/plan") {
@@ -481,6 +497,34 @@ describe("DocWen Machine Protocol client", () => {
     serverState.executeSeen = false;
     serverState.requests = [];
     spawnMock.mockImplementation(() => new FakeChild());
+  });
+
+  it.each([
+    ["unsupported_route", "docwen_capability_unsupported"],
+    ["unsupported_default", "docwen_capability_unsupported"],
+    ["unavailable_route", "docwen_capability_unavailable"],
+  ] as const)("rejects %s before planning even for a direct request", async (behavior, code) => {
+    serverState.behavior = behavior;
+    const { options } = await taskInvocation();
+    await expect(runDocWenMachineTask(options)).rejects.toMatchObject({ code });
+    expect(serverState.requests.map((request) => request.method)).toEqual(["initialize", "capability/list"]);
+  });
+
+  it("offers only supported routes to selection while retaining full discovery", async () => {
+    serverState.behavior = "mixed_routes";
+    const { options } = await taskInvocation();
+    const discovery = await runDocWenMachineQuery({ ...options, method: "capability/list", params: {} });
+    expect(discovery.result.capabilities).toHaveLength(2);
+    const seen: unknown[] = [];
+    await runDocWenMachineTask({
+      ...options,
+      request: async (read) => {
+        seen.push((await read("capability/list", {})).capabilities);
+        return options.request;
+      },
+    });
+    expect(seen).toEqual([[transform]]);
+    expect(serverState.requests.filter((request) => request.method === "capability/list")).toHaveLength(2);
   });
 
   it("retains the owner when cancellation occurs during process creation", async () => {
