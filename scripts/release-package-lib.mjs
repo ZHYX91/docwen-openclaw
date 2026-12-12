@@ -49,6 +49,8 @@ const CLIENT_FILES = [
   "bundle.js",
   "bytes.d.ts",
   "bytes.js",
+  "data-errors.d.ts",
+  "data-errors.js",
   "frames.d.ts",
   "frames.js",
   "index.d.ts",
@@ -596,7 +598,7 @@ export function clientFiles(repoRoot) {
   const bytes = readFileSync(archive);
   if (
     createHash("sha256").update(bytes).digest("hex") !==
-      "ebe578effa85d3cbf521b784c28d2400dbff76ec01e4494249bd20e8559e4690" ||
+      "7fdfe470ccde2880acf8973a33cee2c2d56ee01057a8b0c581dadd5bcb7a0948" ||
     manifest.devDependencies?.[name] !== "file:" + file ||
     lock[""].devDependencies?.[name] !== "file:" + file ||
     dep?.resolved !== "file:" + file ||

@@ -8,6 +8,7 @@ import { PassThrough } from "node:stream";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ProofreadError, TextError } from "../machine-runtime/index.js";
 import type * as ProcessRunner from "../process/runner.js";
 import { ProcessTreeTerminationError } from "../process/runner.js";
 import { diagnosticSummary } from "./diagnostics.js";
@@ -480,6 +481,40 @@ describe("DocWen Machine Protocol client", () => {
     serverState.executeSeen = false;
     serverState.requests = [];
     spawnMock.mockImplementation(() => new FakeChild());
+  });
+
+  it("retains the owner when cancellation occurs during process creation", async () => {
+    const controller = new AbortController();
+    const { options } = await taskInvocation(1000, controller.signal);
+    spawnMock.mockImplementationOnce(() => {
+      const child = new FakeChild();
+      controller.abort();
+      return child;
+    });
+    await expect(runDocWenMachineTask(options)).rejects.toMatchObject({ code: "docwen_machine_cancelled" });
+    expect(serverState.requests).toEqual([]);
+    expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [new TextError("source_identity"), "docwen_machine_integrity_error"],
+    [new ProofreadError("proofread_source_mismatch"), "docwen_machine_integrity_error"],
+    [new ProofreadError("proofread_report_limit"), "docwen_machine_output_limit"],
+  ] as const)("preserves data validation failures during request preparation (%s)", async (cause, code) => {
+    const { options } = await taskInvocation();
+    await expect(
+      runDocWenMachineTask({
+        ...options,
+        request: async () => {
+          throw cause;
+        },
+      }),
+    ).rejects.toMatchObject({
+      code,
+      details: { phase: "work", reason: cause.code },
+    });
+    expect(serverState.requests.map((request) => request.method)).toEqual(["initialize"]);
+    expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
   });
 
   it("initializes Machine v2 and performs a framed query", async () => {

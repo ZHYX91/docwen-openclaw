@@ -293,7 +293,7 @@ async function withSession<T>(
           artifactBytes: MAX_ARTIFACT_BYTES,
           totalBytes: MAX_ARTIFACT_BUNDLE_BYTES,
         },
-        start: async (signal) => {
+        start: (signal) => {
           signal.throwIfAborted();
           operationSignal = signal;
           return ownedProcess(options, evidence);
