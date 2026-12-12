@@ -21,4 +21,4 @@ jobs:
     uses: ./.github/workflows/gateway-source.yml
     with:
       # Fixed, reviewable source input. This does not approve a release bundle.
-      core_commit: ad8ffb53ef713c3f43030168833a5837b763eaef
+      core_commit: ae4c79f705cf3525566dccda33145015496afcaf
