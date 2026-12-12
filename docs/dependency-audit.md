@@ -4,7 +4,7 @@ Production auditing remains blocking at high severity. Development auditing reta
 
 ## Temporary development exceptions
 
-The exceptions in `scripts/audit-policy.mjs` expire at **2026-12-10 00:00 UTC**. They bind the complete parsed lockfile SHA-256, exact affected leaf versions and installed paths, development-only classification, moderate severity, and these advisory URLs:
+The exceptions in `scripts/audit-policy.mjs` expired at **2026-12-10 00:00 UTC**. Any finding now blocks the development audit. Tests use a historical timestamp to verify the original limits on the complete parsed lockfile SHA-256, exact affected leaf versions and installed paths, development-only classification, moderate severity, and these advisory URLs:
 
 | Advisory                                                                 | Reviewed copies              | Impact                                                                               |
 | ------------------------------------------------------------------------ | ---------------------------- | ------------------------------------------------------------------------------------ |
@@ -56,3 +56,9 @@ The installed `linkedom` 0.18.13 → `css-select` 7.0.0 dependency chain now res
 The new selector regressions fail twice against the previous 8.0.0 lock (lost escaping and a stack overflow on a bounded 60 KiB selector); its XML/HTML compatibility case already passes. All three pass with 8.1.0, together with the actual SDK registration and manifest tests. They check parser and serializer behavior and run the selectors used by the pinned host through the installed LinkeDOM implementation. Separately, the installed OpenClaw 2026.10.5 service-policy helper preserves real plist `KeepAlive` and Windows Task `RestartOnFailure` XML while retaining newly generated service fields; missing policy fields still fail. This helper check does not install a service or claim native Windows/macOS acceptance.
 
 Same-environment before/after audits remove only the `css-what` finding: 22 affected package records (16 moderate, 6 high) become 21 (15 moderate, 6 high), with no new package finding. Advisory database propagation can change headline severity counts between runs, so the retained reports and installed-path comparison are the evidence. This repair does not resolve the incompatible tar 8 migration or npm's bundled glob/minimatch/tar findings. No host pin, public support range, package version or release policy changes.
+
+## SDK and lint matcher
+
+[GHSA-49wm-jrhm-7jr8](https://github.com/isaacs/minimatch/security/advisories/GHSA-49wm-jrhm-7jr8) covers minimatch 11.0.3 through 11.0.11. The pinned OpenClaw SDK and lint tools now resolve to 11.0.12. Only the ordinary development copy changed in the lockfile. Its version, tarball URL and SHA-512 integrity match the [official package](https://registry.npmjs.org/minimatch/11.0.12). The reviewed lock fingerprint changed accordingly.
+
+Run `npm test -- scripts/sdk-minimatch-compat.test.mjs` after a clean install to verify resolution from each consumer. npm retains its separate bundled copy. Recheck the installed paths and the complete official npm distribution before changing the host or installer pin. The expired exceptions remain closed.
