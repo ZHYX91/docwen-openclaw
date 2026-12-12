@@ -1,5 +1,6 @@
 import { getEventListeners } from "node:events";
 import type * as FileSystem from "node:fs";
+import type * as FilePromises from "node:fs/promises";
 import { chmod, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as MachineClient from "./machine-client.js";
 
 const state = vi.hoisted(() => ({
+  lookup: undefined as ((name: string, file: unknown) => Promise<never> | undefined) | undefined,
   heldPath: "",
   stream: null as PassThrough | null,
   started: () => {},
@@ -15,6 +17,20 @@ const state = vi.hoisted(() => ({
   query: vi.fn(),
   task: vi.fn(),
 }));
+
+vi.mock("node:fs/promises", async (original) => {
+  const actual = await original<typeof FilePromises>();
+  const methods = ["stat", "access", "lstat", "realpath"] as const;
+  return {
+    ...actual,
+    ...Object.fromEntries(
+      methods.map((name) => [
+        name,
+        (...args: unknown[]) => state.lookup?.(name, args[0]) ?? Reflect.apply(actual[name], actual, args),
+      ]),
+    ),
+  };
+});
 
 vi.mock("node:fs", async (original) => {
   const actual = await original<typeof FileSystem>();
@@ -43,6 +59,7 @@ const controllers: AbortController[] = [];
 const originalText = "# Original\n";
 
 beforeEach(() => {
+  state.lookup = undefined;
   state.heldPath = "";
   state.stream = null;
   state.started = () => {};
@@ -94,6 +111,69 @@ function hold(file: string) {
 }
 
 describe("public tool preparation and operation deadlines", () => {
+  const lookups = [
+    ["binary", "stat", 1],
+    ["binary", "access", 1],
+    ["binary", "realpath", 1],
+    ["file", "lstat", 1],
+    ["file", "realpath", 1],
+    ["file", "lstat", 2],
+    ["file", "lstat", 3],
+    ["output", "lstat", 1],
+    ["parent", "realpath", 1],
+  ] as const;
+  for (const cause of ["timeout", "cancelled"]) {
+    it.each(lookups.filter(([, method]) => method !== "access" || process.platform !== "win32"))(
+      cause + " wins before a late ENOENT from %s %s #%i",
+      async (target, method, occurrence) => {
+        const { root, file, controller, config } = await input();
+        const output = join(root, "output");
+        const paths = { binary: config.binaryPath, file, output, parent: root };
+        let notify!: () => void;
+        let rejectLate!: (error: Error) => void;
+        const started = new Promise<void>((resolve) => {
+          notify = resolve;
+        });
+        const late = new Promise<never>((_, reject) => {
+          rejectLate = reject;
+        });
+        let calls = 0;
+        state.lookup = (name, path) => {
+          if (name !== method || path !== paths[target] || ++calls !== occurrence) return;
+          notify();
+          return late;
+        };
+        let finished = false;
+        const write =
+          target === "output" || target === "parent" || (target === "binary" && method === "realpath");
+        const operation = executeDocWenTool(
+          write ? "docwen_number_markdown" : "docwen_inspect",
+          { file, operation: "add", outputDir: output },
+          config,
+          controller.signal,
+        ).finally(() => {
+          finished = true;
+        });
+        await started;
+        if (cause === "cancelled") controller.abort();
+        await vi.advanceTimersByTimeAsync(cause === "cancelled" ? 0 : 1000);
+        const finishedBeforeRelease = finished;
+        rejectLate(Object.assign(new Error("late"), { code: "ENOENT" }));
+        expect(await operation).toMatchObject({
+          status: "failed",
+          error: { code: "docwen_machine_" + cause },
+          ...(write ? { publication: { state: "not_published" } } : {}),
+        });
+        expect(finishedBeforeRelease).toBe(true);
+        expect(state.task).not.toHaveBeenCalled();
+        expect(state.query).not.toHaveBeenCalled();
+        expect(await readdir(root)).toHaveLength(2);
+        expect(vi.getTimerCount()).toBe(0);
+        expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+      },
+    );
+  }
+
   it.each(["inspect", "validate", "number", "convert"])(
     "cancels a stalled input fingerprint without waiting for EOF: %s",
     async (mode) => {

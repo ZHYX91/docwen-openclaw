@@ -32,7 +32,7 @@ import {
   runDocWenMachineTask,
 } from "./machine-client.js";
 import { isJsonObject } from "./machine-client.js";
-import { isFullyQualifiedHostPath, resolveDocWenBinary } from "./path.js";
+import { isFullyQualifiedHostPath, readPathMetadata, resolveDocWenBinary } from "./path.js";
 import { diagnosticSummary } from "./diagnostics.js";
 import { atomicCommitBundle, preflightOutputDirectory, preferredArtifact } from "./output-transaction.js";
 import { hashFile, pathIdentity, samePathIdentity } from "./file-integrity.js";
@@ -198,7 +198,7 @@ async function executeTool(
   config: DocWenPluginConfig,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  const binaryPath = await resolveDocWenBinary(config.binaryPath);
+  const binaryPath = await resolveDocWenBinary(config.binaryPath, signal);
   signal?.throwIfAborted();
   switch (toolName) {
     case "docwen_info":
@@ -465,7 +465,7 @@ async function verifiedMarkdown(input: MachineInputHandle, signal?: AbortSignal)
   try {
     signal?.throwIfAborted();
     const file = input.locator.path;
-    const info = await lstat(file, { bigint: true });
+    const info = await readPathMetadata(signal, () => lstat(file, { bigint: true }));
     if (
       !info.isFile() ||
       info.size !== BigInt(input.size_bytes) ||
@@ -858,7 +858,7 @@ async function executeTask(
   signal: AbortSignal | undefined,
   preparedInputs?: MachineInputHandle[],
 ): Promise<TaskExecution> {
-  const resolved = await realpath(binaryPath);
+  const resolved = await readPathMetadata(signal, () => realpath(binaryPath));
   const binary = process.platform === "win32" ? resolved.toLowerCase() : resolved;
   const workspace: WorkspaceLease = {};
   const inputs = preparedInputs ?? (await buildInputHandles(inputSpecs, signal));
@@ -1174,21 +1174,21 @@ async function buildInputHandles(
     logicalPaths.add(logicalPath);
     if (!isFullyQualifiedHostPath(file))
       throw new DocWenMachineError("docwen_path_not_absolute", `Input path is not absolute: ${file}`);
-    const fileInfo = await lstat(file);
+    const fileInfo = await readPathMetadata(signal, () => lstat(file));
     if (!fileInfo.isFile() || fileInfo.isSymbolicLink()) {
       throw new DocWenMachineError("docwen_input_not_regular_file", `Input is not a regular file: ${file}`);
     }
-    const canonicalPath = await realpath(file);
+    const canonicalPath = await readPathMetadata(signal, () => realpath(file));
     const key = process.platform === "win32" ? canonicalPath.toLowerCase() : canonicalPath;
     if (canonicalPaths.has(key))
       throw new DocWenMachineError("docwen_duplicate_input", `Duplicate input: ${file}`);
     canonicalPaths.add(key);
-    const metadata = await lstat(canonicalPath, { bigint: true });
+    const metadata = await readPathMetadata(signal, () => lstat(canonicalPath, { bigint: true }));
     if (!metadata.isFile() || metadata.isSymbolicLink()) {
       throw new DocWenMachineError("docwen_input_not_regular_file", "Input changed before fingerprinting.");
     }
     const digest = await hashFile(canonicalPath, signal);
-    const after = await lstat(canonicalPath, { bigint: true });
+    const after = await readPathMetadata(signal, () => lstat(canonicalPath, { bigint: true }));
     signal?.throwIfAborted();
     if (!samePathIdentity(after, pathIdentity(metadata))) {
       throw new DocWenMachineError(

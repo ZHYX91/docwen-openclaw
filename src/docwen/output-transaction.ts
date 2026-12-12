@@ -5,7 +5,7 @@ import { pipeline } from "node:stream/promises";
 
 import { DocWenMachineError, type ValidatedArtifactBundle } from "./machine-client.js";
 import { assertCopiedArtifact, samePathIdentity, pathIdentity, type PathIdentity } from "./file-integrity.js";
-import { isFullyQualifiedHostPath } from "./path.js";
+import { isFullyQualifiedHostPath, readPathMetadata } from "./path.js";
 import { acquireOutputLock } from "./output-lock.js";
 import { findOutputParent, preflightPublication } from "./output-preflight.js";
 import { assertDirectoryPublicationSupported, publishPathNoReplace } from "./publish-path.js";
@@ -42,7 +42,7 @@ export async function preflightOutputDirectory(
   assertDirectoryPublicationSupported();
   let existing;
   try {
-    existing = await lstat(destination);
+    existing = await readPathMetadata(signal, () => lstat(destination));
   } catch (error) {
     if (!isErrno(error, "ENOENT")) throw error;
   }
@@ -167,8 +167,9 @@ export async function atomicCommitBundle(
       ? path.join(destination, ...artifactCommitPath(preferred).split("/"))
       : null,
   };
-  const anchor = options.parentAtPreflight ?? (await findOutputParent(destination));
+  const anchor = options.parentAtPreflight ?? (await findOutputParent(destination, options.signal));
   const parent = await prepareOutputParent(destination, anchor, options.signal);
+  options.signal?.throwIfAborted();
   const finalPath = path.join(parent.canonicalPath, path.basename(destination));
   const assertParentUnchanged = async () => {
     await assertDirectoryIdentity(anchor);
@@ -256,10 +257,11 @@ async function prepareOutputParent(
   if (path.isAbsolute(relative) || names[0] === "..") throw outputDirectoryChanged();
 
   let parent = anchor;
-  await assertDirectoryIdentity(anchor);
+  await assertDirectoryIdentity(anchor, signal);
   for (const name of names) {
     signal?.throwIfAborted();
-    await assertDirectoryIdentity(parent);
+    await assertDirectoryIdentity(parent, signal);
+    signal?.throwIfAborted();
     const directory = path.join(parent.canonicalPath, name);
     try {
       await mkdir(directory);

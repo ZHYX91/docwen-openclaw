@@ -1,5 +1,6 @@
 import { lstat, realpath, rm } from "node:fs/promises";
 import * as path from "node:path";
+import { readPathMetadata } from "./path.js";
 
 import {
   copyMachineCleanupFailure,
@@ -97,21 +98,27 @@ export type DirectoryIdentity = Readonly<{
   ino: bigint;
 }>;
 
-export async function readDirectoryIdentity(directory: string): Promise<DirectoryIdentity> {
-  const stat = await lstat(directory, { bigint: true });
+export async function readDirectoryIdentity(
+  directory: string,
+  signal?: AbortSignal,
+): Promise<DirectoryIdentity> {
+  const stat = await readPathMetadata(signal, () => lstat(directory, { bigint: true }));
   if (!stat.isDirectory() || stat.isSymbolicLink()) {
     throw new DocWenMachineError("docwen_output_not_directory", "Output parent must be a real directory.");
   }
-  const canonicalPath = await realpath(directory);
-  const canonicalStat = await lstat(canonicalPath, { bigint: true });
+  const canonicalPath = await readPathMetadata(signal, () => realpath(directory));
+  const canonicalStat = await readPathMetadata(signal, () => lstat(canonicalPath, { bigint: true }));
   if (!canonicalStat.isDirectory() || stat.dev !== canonicalStat.dev || stat.ino !== canonicalStat.ino) {
     throw outputDirectoryChanged();
   }
   return { path: directory, canonicalPath, dev: stat.dev, ino: stat.ino };
 }
 
-export async function assertDirectoryIdentity(expected: DirectoryIdentity): Promise<void> {
-  const current = await readDirectoryIdentity(expected.path).catch(rethrowDirectoryChange);
+export async function assertDirectoryIdentity(
+  expected: DirectoryIdentity,
+  signal?: AbortSignal,
+): Promise<void> {
+  const current = await readDirectoryIdentity(expected.path, signal).catch(rethrowDirectoryChange);
   if (
     current.dev !== expected.dev ||
     current.ino !== expected.ino ||

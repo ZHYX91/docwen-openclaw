@@ -12,11 +12,14 @@ import {
   type DirectoryIdentity,
 } from "./publication.js";
 
-export async function findOutputParent(destination: string): Promise<DirectoryIdentity> {
+export async function findOutputParent(
+  destination: string,
+  signal?: AbortSignal,
+): Promise<DirectoryIdentity> {
   let parent = path.dirname(destination);
   while (true) {
     try {
-      return await readDirectoryIdentity(parent);
+      return await readDirectoryIdentity(parent, signal);
     } catch (error) {
       if (!isErrno(error, "ENOENT") || path.dirname(parent) === parent) throw error;
       parent = path.dirname(parent);
@@ -38,7 +41,8 @@ export async function preflightPublication(
   let failure: unknown;
   try {
     signal?.throwIfAborted();
-    parent = await findOutputParent(destination);
+    parent = await findOutputParent(destination, signal);
+    signal?.throwIfAborted();
     root = await mkdtemp(path.join(parent.canonicalPath, ".docwen-preflight-"));
     identity = await readDirectoryIdentity(root);
     const source = path.join(root, "source");
