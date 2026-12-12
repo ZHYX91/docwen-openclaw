@@ -108,7 +108,19 @@ class FakeChild extends EventEmitter {
 
   constructor(private readonly executionTrace?: JsonObject[]) {
     super();
-    if (serverState.behavior === "stderr_overflow") {
+    if (serverState.behavior === "stderr_log") {
+      this.stderr.write("private runtime warning\n");
+    } else if (serverState.behavior === "stderr_at_limit") {
+      this.stderr.write(Buffer.alloc(256 * 1024, "x"));
+    } else if (serverState.behavior === "stderr_frame") {
+      this.stderr.write("private runtime warning\n");
+      const frame = encodeMachineFrame({ jsonrpc: "2.0", id: "private-id", result: {} });
+      this.stderr.write(frame.subarray(0, 8));
+      this.stdin.once("finish", () => {
+        this.stderr.write(frame.subarray(8));
+        this.stderr.write("private trailing log\n");
+      });
+    } else if (serverState.behavior === "stderr_overflow") {
       queueMicrotask(() => this.stderr.write(Buffer.alloc(256 * 1024 + 1)));
     }
     this.stdin.on("data", async (chunk: Buffer) => {
@@ -1355,6 +1367,34 @@ describe("DocWen Machine Protocol client", () => {
     expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["stderr_log", "stderr_at_limit"])("accepts bounded logs without exposing %s", async (behavior) => {
+    serverState.behavior = behavior;
+    const response = await runDocWenMachineQuery({
+      binaryPath: "C:\\DocWen\\DocWenCLI.exe",
+      method: "health/check",
+      params: {},
+      timeoutMs: 1_000,
+    });
+    expect(response.result).toEqual({ all_ok: true, checks: [] });
+    expect(JSON.stringify(response)).not.toContain("private");
+  });
+
+  it("rejects a split protocol frame among stderr logs without echoing them", async () => {
+    serverState.behavior = "stderr_frame";
+    await expect(
+      runDocWenMachineQuery({
+        binaryPath: "C:\\DocWen\\DocWenCLI.exe",
+        method: "health/check",
+        params: {},
+        timeoutMs: 1_000,
+      }),
+    ).rejects.toMatchObject({
+      code: "docwen_machine_protocol_error",
+      message: "DocWen Machine operation failed.",
+      details: { phase: "stderr", reason: "stderr_frame" },
+    });
+  });
+
   it("fails closed on stderr overflow and terminates the process tree", async () => {
     serverState.behavior = "stderr_overflow";
     await expect(
@@ -1364,7 +1404,10 @@ describe("DocWen Machine Protocol client", () => {
         params: {},
         timeoutMs: 1_000,
       }),
-    ).rejects.toMatchObject({ code: "docwen_machine_output_limit" });
+    ).rejects.toMatchObject({
+      code: "docwen_machine_output_limit",
+      details: { phase: "stderr", reason: "stderr_limit" },
+    });
     expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
   });
 

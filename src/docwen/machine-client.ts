@@ -134,7 +134,6 @@ type Options = {
 type Evidence = {
   local?: Error;
   cleanup?: DocWenMachineError;
-  stderr?: boolean;
   terminate?: () => Promise<void>;
   stopped?: Promise<boolean>;
 };
@@ -204,16 +203,10 @@ function ownedProcess(options: Options, evidence: Evidence): Owner {
       }
     })());
   evidence.terminate = terminate;
-  async function* stderr() {
-    for await (const chunk of child.stderr) {
-      if (chunk.length) evidence.stderr = true;
-      yield chunk;
-    }
-  }
   return {
     ready: ownership?.kind === "linux-supervisor" && ownership.ready ? ownership.ready : Promise.resolve(),
     stdout: child.stdout,
-    stderr: stderr(),
+    stderr: child.stderr,
     exit,
     write: (frame) =>
       new Promise((resolve, reject) => {
@@ -300,7 +293,7 @@ async function withSession<T>(
   const lengths = new Map<string, number>();
   try {
     let operationSignal: AbortSignal;
-    const result = await withMachine(
+    return await withMachine(
       {
         view: "2.0",
         client: { name: CLIENT_NAME, version: CLIENT_VERSION },
@@ -355,9 +348,6 @@ async function withSession<T>(
         }
       },
     );
-    if (evidence.stderr)
-      throw new DocWenMachineError("docwen_machine_protocol_error", "DocWen wrote unexpected stderr.");
-    return result;
   } catch (error) {
     if (!(error instanceof MachineError)) throw error;
     if (!error.close && evidence.terminate) await evidence.terminate().catch(() => undefined);
