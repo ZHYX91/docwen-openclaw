@@ -1,4 +1,5 @@
-import { rm } from "node:fs/promises";
+import { lstat, realpath, rm } from "node:fs/promises";
+import * as path from "node:path";
 
 import {
   copyMachineCleanupFailure,
@@ -8,7 +9,7 @@ import {
 } from "./machine-client.js";
 
 export type PublicationWarning = {
-  code: "backup_cleanup_failed" | "staging_cleanup_failed" | "lock_cleanup_failed";
+  code: "staging_cleanup_failed" | "lock_cleanup_failed";
   message: string;
   path?: string;
 };
@@ -17,7 +18,7 @@ export type Publication = {
   state: "not_published" | "published" | "unconfirmed";
   retry: "review_before_retry" | "do_not_retry";
   warnings: PublicationWarning[];
-  recovery?: { destination: string; backup?: string; staging: string };
+  recovery?: { destination: string; staging: string };
 };
 
 export function newPublication(): Publication {
@@ -66,20 +67,95 @@ export function publicationResult(publication: Publication): JsonObject {
           : publication.warnings.length > 0
             ? "warning"
             : "success",
-    publication,
+    publication: {
+      state: publication.state,
+      retry: publication.retry,
+      ...(publication.recovery ? { recovery: publication.recovery } : {}),
+    },
+    ...cleanupResult(publication.warnings),
   };
 }
 
+export function cleanupResult(warnings: PublicationWarning[]): JsonObject {
+  const retained = warnings.filter((warning) => warning.code === "staging_cleanup_failed");
+  if (!retained.length) return {};
+  const stagingPaths = [...new Set(retained.flatMap((warning) => warning.path ?? []))];
+  return {
+    cleanup: {
+      staging_paths: stagingPaths,
+      unconfirmed_location: retained.some((warning) => !warning.path),
+    },
+  };
+}
+
+export type DirectoryIdentity = Readonly<{
+  path: string;
+  canonicalPath: string;
+  dev: bigint;
+  ino: bigint;
+}>;
+
+export async function readDirectoryIdentity(directory: string): Promise<DirectoryIdentity> {
+  const stat = await lstat(directory, { bigint: true });
+  if (!stat.isDirectory() || stat.isSymbolicLink()) {
+    throw new DocWenMachineError("docwen_output_not_directory", "Output parent must be a real directory.");
+  }
+  const canonicalPath = await realpath(directory);
+  const canonicalStat = await lstat(canonicalPath, { bigint: true });
+  if (!canonicalStat.isDirectory() || stat.dev !== canonicalStat.dev || stat.ino !== canonicalStat.ino) {
+    throw outputDirectoryChanged();
+  }
+  return { path: directory, canonicalPath, dev: stat.dev, ino: stat.ino };
+}
+
+export async function assertDirectoryIdentity(expected: DirectoryIdentity): Promise<void> {
+  const current = await readDirectoryIdentity(expected.path).catch(rethrowDirectoryChange);
+  if (
+    current.dev !== expected.dev ||
+    current.ino !== expected.ino ||
+    path.relative(current.canonicalPath, expected.canonicalPath) !== ""
+  ) {
+    throw outputDirectoryChanged();
+  }
+}
+
+export function rethrowDirectoryChange(error: unknown): never {
+  if (
+    ["ENOENT", "ENOTDIR", "ELOOP"].some((code) => isErrno(error, code)) ||
+    (error instanceof DocWenMachineError && error.code === "docwen_output_not_directory")
+  ) {
+    throw outputDirectoryChanged();
+  }
+  throw error;
+}
+
+export function outputDirectoryChanged(): DocWenMachineError {
+  return new DocWenMachineError(
+    "docwen_output_changed",
+    "The output directory changed. Check the destination.",
+  );
+}
+
 export async function cleanupPublicationPath(
-  target: string,
+  identity: DirectoryIdentity | undefined,
   publication: Publication,
-  code: PublicationWarning["code"],
   cleanup: (target: string) => Promise<void> = (target) => rm(target, { recursive: true, force: true }),
 ): Promise<void> {
   try {
-    await cleanup(target);
+    if (!identity) throw new Error("Staging directory identity could not be confirmed.");
+    await assertDirectoryIdentity(identity);
+    await cleanup(identity.canonicalPath);
   } catch (error) {
-    publication.warnings.push({ code, message: errorMessage(error), path: target });
+    const warning: PublicationWarning = { code: "staging_cleanup_failed", message: errorMessage(error) };
+    if (identity) {
+      try {
+        await assertDirectoryIdentity(identity);
+        warning.path = identity.canonicalPath;
+      } catch {
+        // A moved or replaced staging directory has no verified location to report.
+      }
+    }
+    publication.warnings.push(warning);
   }
 }
 

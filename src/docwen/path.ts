@@ -1,8 +1,18 @@
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
-import { basename, isAbsolute, normalize } from "node:path";
+import { basename, normalize, posix } from "node:path";
 
 import { DocWenMachineError } from "./machine-client.js";
+
+export function isFullyQualifiedHostPath(value: string, platform = process.platform): boolean {
+  if (platform !== "win32") return posix.isAbsolute(value);
+  if (/^[a-z]:[\\/]/iu.test(value)) return true;
+
+  const unc = /^[\\/]{2}([^\\/]+)[\\/]([^\\/]+)(?:[\\/]|$)/u.exec(value);
+  if (!unc) return false;
+  const [, server, share] = unc;
+  return ![".", "..", "?"].includes(server!) && ![".", ".."].includes(share!);
+}
 
 export async function resolveDocWenBinary(binaryPath?: string): Promise<string> {
   const raw = binaryPath?.trim() ?? "";
@@ -11,7 +21,7 @@ export async function resolveDocWenBinary(binaryPath?: string): Promise<string> 
       "docwen_binary_path_required",
       "Set plugins.entries.docwen.config.binaryPath to the full path of DocWenCLI on the Gateway computer.",
     );
-  if (!isAbsolute(raw))
+  if (!isFullyQualifiedHostPath(raw))
     throw new DocWenMachineError(
       "docwen_binary_path_must_be_absolute",
       "binaryPath must be a full absolute path to DocWenCLI on the Gateway computer.",

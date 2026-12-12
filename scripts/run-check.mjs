@@ -34,7 +34,7 @@ export function runRepositoryChecks({
               : undefined;
   if (!commands) throw new Error("repository_check_mode_invalid");
   assertReleaseToolchain(npmCli);
-  if (mode === "audit-all") return runDevelopmentAudit(repoRoot, npmCli, environment);
+  if (mode === "audit-all") return runDevelopmentAudit(repoRoot, npmCli, environment).status;
   if (mode !== "audit" && mode !== "audit-all")
     verifyOpenClawBuildInput(repoRoot, { requireInstalled: true });
   const run = (args) => {

@@ -2,6 +2,11 @@ name: CI
 
 on:
   workflow_dispatch:
+    inputs:
+      core_commit:
+        description: "Optional 40-hex ZHYX91/docwen source commit for integration only (not release approval)"
+        required: false
+        type: string
   push:
     branches: [main]
   pull_request:
@@ -14,6 +19,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  gateway-source:
+    uses: ./.github/workflows/gateway-source.yml
+    with:
+      core_commit: ${{ github.event_name == 'workflow_dispatch' && inputs.core_commit || '' }}
+  release-toolchain:
+    name: Audit the official release npm distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: node scripts/release-security.mjs toolchain
   linux-owner:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

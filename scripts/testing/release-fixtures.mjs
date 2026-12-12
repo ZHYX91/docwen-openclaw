@@ -36,15 +36,15 @@ function packageJson(overrides = {}) {
     openclaw: {
       extensions: ["./dist/index.js"],
       compat: {
-        pluginApi: ">=2026.7.1-2 <2027.0.0",
-        minGatewayVersion: "2026.7.1-2",
+        pluginApi: "2026.10.5",
+        minGatewayVersion: "2026.10.5",
       },
       build: {
         openclawVersion: OPENCLAW_BUILD_VERSION,
         pluginSdkVersion: OPENCLAW_BUILD_VERSION,
       },
     },
-    peerDependencies: { openclaw: ">=2026.7.1-2 <2027.0.0" },
+    peerDependencies: { openclaw: "2026.10.5" },
     ...overrides,
   });
 }

@@ -16,7 +16,7 @@ import { gunzipSync } from "node:zlib";
 import { URL, fileURLToPath } from "node:url";
 import { verifyOpenClawBuildInput } from "./openclaw-build.mjs";
 
-export const RELEASE_NODE_VERSION = "24.19.0";
+export const RELEASE_NODE_VERSION = "24.23.0";
 export const RELEASE_NPM_VERSION = "11.17.0";
 export const PACKAGE_NAME = "@zhyx91/openclaw-docwen";
 export const PACKAGE_VERSION = JSON.parse(
@@ -176,7 +176,7 @@ function verifyPackageIdentity(entries) {
   const openclaw = assertPlainObject(pkg.openclaw, "release_openclaw_metadata_invalid");
   assertExactArray(openclaw.extensions, ["./dist/index.js"], "release_openclaw_extensions_invalid");
   const compat = assertPlainObject(openclaw.compat, "release_openclaw_compat_invalid");
-  if (compat.pluginApi !== ">=2026.7.1-2 <2027.0.0" || compat.minGatewayVersion !== "2026.7.1-2") {
+  if (compat.pluginApi !== OPENCLAW_BUILD_VERSION || compat.minGatewayVersion !== OPENCLAW_BUILD_VERSION) {
     fail("release_openclaw_compat_invalid");
   }
   const build = assertPlainObject(openclaw.build, "release_openclaw_build_invalid");
@@ -184,7 +184,7 @@ function verifyPackageIdentity(entries) {
     fail("release_openclaw_build_invalid");
   }
   const peers = assertPlainObject(pkg.peerDependencies, "release_peer_dependencies_invalid");
-  if (peers.openclaw !== ">=2026.7.1-2 <2027.0.0" || Object.keys(peers).length !== 1) {
+  if (peers.openclaw !== OPENCLAW_BUILD_VERSION || Object.keys(peers).length !== 1) {
     fail("release_peer_dependencies_invalid");
   }
 

@@ -13,7 +13,20 @@
     },
   },
   tools: {
-    // Start read-only. Add individual write tools when they are authorized.
-    allow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
+    // Add these entries to tools.deny for read-only DocWen, including with the full profile.
+    // Keep the existing deny entries and profile.
+    deny: [
+      "docwen_convert",
+      "docwen_validate_docx",
+      "docwen_number_markdown",
+      "docwen_merge_pdfs",
+      "docwen_split_pdf",
+      "docwen_merge_tables",
+      "docwen_merge_images_to_tiff",
+    ],
+    // These names extend a restricted profile. Merge them into the existing alsoAllow list.
+    // If tools.allow already exists, append these names there as well and put alsoAllow in
+    // agents.entries.<id>.tools instead, provided that agent scope has no allow key.
+    alsoAllow: ["docwen_info", "docwen_inspect", "docwen_resources", "docwen_validate_markdown"],
   },
 }

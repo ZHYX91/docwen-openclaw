@@ -181,7 +181,12 @@ class FakeChild extends EventEmitter {
       this.taskPlan = message.params as JsonObject;
       this.reply(id, {
         plan_id: "plan.1",
-        capability_id: this.taskPlan.capability_id,
+        capability_id:
+          serverState.behavior === "plan_without_capability"
+            ? undefined
+            : serverState.behavior === "plan_with_wrong_capability"
+              ? "validate.markdown"
+              : this.taskPlan.capability_id,
         effective_options: {},
         output_shape: {
           cardinality: "one",
@@ -190,6 +195,7 @@ class FakeChild extends EventEmitter {
           atomic_bundle: true,
         },
         limitations: [],
+        requires_confirmation: serverState.behavior === "plan_requires_confirmation",
       });
       return;
     }
@@ -502,6 +508,32 @@ describe("DocWen Machine Protocol client", () => {
       timeoutMs: 1_000,
     });
     expect(spawnMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["plan_without_capability", "plan_with_wrong_capability"])(
+    "rejects %s before sending task/execute",
+    async (behavior) => {
+      serverState.behavior = behavior;
+      const invocation = await taskInvocation();
+      await expect(runDocWenMachineTask(invocation.options)).rejects.toMatchObject({
+        code: "docwen_machine_protocol_error",
+      });
+      expect(serverState.requests.map((request) => request.method)).toEqual(["initialize", "task/plan"]);
+      expect(serverState.executeSeen).toBe(false);
+    },
+  );
+
+  it("declines a plan requiring confirmation before sending task/execute", async () => {
+    serverState.behavior = "plan_requires_confirmation";
+    const invocation = await taskInvocation();
+    await expect(runDocWenMachineTask(invocation.options)).rejects.toMatchObject({
+      code: "docwen_machine_protocol_error",
+      message: "DocWen task requires confirmation before execution.",
+    });
+    expect(serverState.requests.map((request) => request.method)).toEqual(["initialize", "task/plan"]);
+    expect(serverState.executeSeen).toBe(false);
+    expect(await readdir(invocation.options.request.output.staging_root.path)).toEqual([]);
+    expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
   });
 
   it.each(["cancel", "reject"])("does not plan a task when preparation ends with %s", async (reason) => {

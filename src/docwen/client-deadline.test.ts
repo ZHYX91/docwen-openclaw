@@ -1,6 +1,6 @@
 import { getEventListeners } from "node:events";
 import type * as FileSystem from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -47,7 +47,7 @@ beforeEach(() => {
   state.stream = null;
   state.started = () => {};
   state.reads = [];
-  state.query.mockReset().mockResolvedValue({ initialize: {}, result: { inspected: true } });
+  state.query.mockReset().mockResolvedValue({ initialize: {}, result: { decision: "accept" } });
   state.task.mockReset();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
@@ -84,7 +84,7 @@ function hold(file: string) {
 }
 
 describe("public tool preparation and operation deadlines", () => {
-  it.each(["inspect", "validate", "in_place", "convert"])(
+  it.each(["inspect", "validate", "number", "convert"])(
     "cancels a stalled input fingerprint without waiting for EOF: %s",
     async (mode) => {
       const { root, file, controller, config } = await input();
@@ -94,12 +94,12 @@ describe("public tool preparation and operation deadlines", () => {
           ? "docwen_inspect"
           : mode === "validate"
             ? "docwen_validate_markdown"
-            : mode === "in_place"
+            : mode === "number"
               ? "docwen_number_markdown"
               : "docwen_convert";
       const params =
-        mode === "in_place"
-          ? { file, operation: "add", inPlace: true }
+        mode === "number"
+          ? { file, operation: "add", outputDir: join(root, "output") }
           : mode === "convert"
             ? {
                 inputs: [{ file, kind: "document", role: "source", logicalPath: "source.md" }],
@@ -205,31 +205,6 @@ describe("public tool preparation and operation deadlines", () => {
     },
   );
 
-  it("applies the deadline while fingerprinting an existing output before conversion", async () => {
-    const { root, file, config } = await input();
-    const outputDir = join(root, "output");
-    await mkdir(outputDir);
-    const previous = join(outputDir, "previous.md");
-    await writeFile(previous, originalText);
-    const stalled = hold(previous);
-    const operation = executeDocWenTool(
-      "docwen_number_markdown",
-      { file, operation: "add", outputDir, overwrite: true },
-      config,
-    );
-    await stalled.started;
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(await operation).toMatchObject({
-      status: "failed",
-      error: { code: "docwen_machine_timeout" },
-      publication: { state: "not_published" },
-    });
-    expect(stalled.stream.destroyed).toBe(true);
-    expect(state.task).not.toHaveBeenCalled();
-    expect(await readFile(previous, "utf8")).toBe(originalText);
-    expect(await readdir(outputDir)).toEqual(["previous.md"]);
-  });
-
   it("does no input work for an already cancelled call", async () => {
     const { file, controller, config } = await input();
     controller.abort();
@@ -245,7 +220,7 @@ describe("public tool preparation and operation deadlines", () => {
   it("clears its timer and caller listener after success", async () => {
     const { file, controller, config } = await input();
     expect(await executeDocWenTool("docwen_inspect", { file }, config, controller.signal)).toEqual({
-      inspected: true,
+      decision: "accept",
     });
     const signal = state.query.mock.calls[0]![0].signal as AbortSignal;
     expect(vi.getTimerCount()).toBe(0);

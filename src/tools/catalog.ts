@@ -7,6 +7,7 @@ export const READ_TOOL_NAMES = [
 
 export const WRITE_TOOL_NAMES = [
   "docwen_convert",
+  "docwen_validate_docx",
   "docwen_number_markdown",
   "docwen_merge_pdfs",
   "docwen_split_pdf",

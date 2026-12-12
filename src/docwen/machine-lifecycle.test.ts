@@ -117,8 +117,8 @@ function handle(message) {
       reply(message, { all_ok: true, checks: [] });
       break;
     case 'task/plan':
-      if (mode === 'stdin_task') closeInput(() => reply(message, { plan_id: 'plan.1' }));
-      else reply(message, { plan_id: 'plan.1' });
+      if (mode === 'stdin_task') closeInput(() => reply(message, { plan_id: 'plan.1', capability_id: message.params.capability_id }));
+      else reply(message, { plan_id: 'plan.1', capability_id: message.params.capability_id });
       break;
     case 'task/execute':
       closeInput(() => reply(message, { task_id: 'task.1', state: 'accepted' }));
@@ -180,7 +180,7 @@ afterAll(async () => {
 
 async function windowsPipeFixture(): Promise<string> {
   if (nativeFixture) return nativeFixture;
-  nativeFixtureRoot = await mkdtemp(join(tmpdir(), "docwen-native-pipe-"));
+  nativeFixtureRoot ??= await mkdtemp(join(tmpdir(), "docwen-native-pipe-"));
   const vswhere = join(
     process.env["ProgramFiles(x86)"] ?? "C:/Program Files (x86)",
     "Microsoft Visual Studio/Installer/vswhere.exe",
@@ -215,10 +215,12 @@ async function windowsPipeFixture(): Promise<string> {
     cwd: nativeFixtureRoot,
     encoding: "utf8",
     windowsHide: true,
-    timeout: 30000,
+    timeout: 60_000,
   });
   if (built.status !== 0)
-    throw new Error(`Native pipe fixture build failed: ${built.stdout} ${built.stderr}`);
+    throw new Error(`Native pipe fixture build failed: ${built.stdout} ${built.stderr}`, {
+      cause: built.error ?? { exitCode: built.status, signal: built.signal },
+    });
   nativeFixture = executable;
   return executable;
 }
@@ -456,7 +458,7 @@ describe("Machine transport and owned process lifecycle with controlled real sub
     ).rejects.toMatchObject({ code: "docwen_machine_protocol_error" });
     expect((await waitForEvent("stdin_closed")).event).toBe("stdin_closed");
     await state.closed;
-  }, 40_000);
+  }, 75_000);
 
   it("turns an actual broken stdin during task RPC into a bounded session failure", async () => {
     await setup("stdin_task");
@@ -467,7 +469,7 @@ describe("Machine transport and owned process lifecycle with controlled real sub
     expect((await waitForEvent("stdin_closed")).event).toBe("stdin_closed");
     await state.closed;
     expect(await readdir(invocation.staging)).toEqual([]);
-  });
+  }, 75_000);
 
   it("fails a real cancellation write before the cancellation grace expires", async () => {
     await setup("stdin_cancel");
@@ -498,7 +500,7 @@ describe("Machine transport and owned process lifecycle with controlled real sub
     expect(performance.now() - started).toBeLessThan(1500);
     await state.closed;
     expect(await readdir(invocation.staging)).toEqual([]);
-  }, 40_000);
+  }, 75_000);
 
   it("cleans an inherited-stdio descendant after the direct child exits during an RPC wait", async () => {
     await setup("rpc_descendant");

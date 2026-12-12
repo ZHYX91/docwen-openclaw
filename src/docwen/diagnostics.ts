@@ -12,24 +12,25 @@ register("invalid_request", "check_inputs", [
   "docwen_invalid_logical_path",
   "docwen_duplicate_input",
   "docwen_duplicate_logical_path",
-  "docwen_invalid_pages",
   "docwen_path_not_absolute",
   "docwen_input_not_regular_file",
-  "docwen_number_requires_one_output_mode",
   "docwen_number_remove_rejects_scheme",
 ]);
+register("invalid_request", "check_pdf_pages", ["docwen_invalid_pages"]);
+register("invalid_request", "enable_proofreading_rules", ["docwen_proofread_no_rules_enabled"]);
 register("unsupported", "check_capabilities", [
   "docwen_capability_ambiguous",
   "docwen_capability_input_unsupported",
+  "docwen_capability_not_found",
+  "docwen_capability_unsupported",
   "docwen_option_unsupported",
   "docwen_target_unsupported",
   "docwen_tool_unsupported",
-  "docwen_media_type_unknown",
   "docwen_resource_not_found",
 ]);
+register("unsupported", "check_file_extension", ["docwen_media_type_unknown"]);
 register("unsupported", "choose_supported_host", ["docwen_machine_host_unsupported"]);
 register("unsupported", "choose_supported_filesystem", ["docwen_output_filesystem_unsupported"]);
-register("unsupported", "choose_new_output_directory", ["docwen_output_permissions_unsupported"]);
 register("output_failed", "check_output_directory", ["docwen_output_preflight_failed"]);
 register("unavailable", "check_dependencies", ["docwen_capability_unavailable"]);
 register("configuration", "check_binary_configuration", [
@@ -62,13 +63,8 @@ register("conflict", "wait_for_active_writer", ["docwen_output_busy"]);
 register("invalid_request", "choose_new_output_directory", [
   "docwen_output_not_directory",
   "docwen_output_too_broad",
-  "docwen_output_contains_input",
 ]);
-register("output_failed", "review_failure", [
-  "docwen_output_failed",
-  "docwen_output_lock_failed",
-  "docwen_commit_rollback_failed",
-]);
+register("output_failed", "review_failure", ["docwen_output_failed", "docwen_output_lock_failed"]);
 
 const SYSTEM_FAILURES: Record<string, { category: string; action: string }> = {
   EACCES: { category: "permission", action: "check_path_permissions" },
@@ -105,7 +101,89 @@ const REMOTE_ACTIONS: Record<string, string> = {
   timeout: "review_timeout",
   resource_exhausted: "review_limits",
 };
-const WARNING_CODES = new Set(["backup_cleanup_failed", "staging_cleanup_failed", "lock_cleanup_failed"]);
+const REMOTE_FAILURES = new Map([
+  [
+    "docwen_machine_remote:proofread_no_rules_enabled",
+    {
+      code: "docwen_proofread_no_rules_enabled",
+      category: "invalid_request",
+      action: "enable_proofreading_rules",
+    },
+  ],
+  [
+    "docwen_machine_remote:capability_unavailable",
+    { code: "docwen_capability_unavailable", category: "unavailable", action: "check_dependencies" },
+  ],
+  [
+    "docwen_machine_remote:resource_unavailable",
+    { code: "docwen_resource_unavailable", category: "unavailable", action: "check_dependencies" },
+  ],
+  [
+    "docwen_machine_remote:input_integrity_mismatch",
+    { code: "docwen_input_integrity_mismatch", category: "integrity", action: "prepare_current_source" },
+  ],
+  [
+    "docwen_machine_remote:file_empty",
+    { code: "docwen_file_empty", category: "invalid_request", action: "choose_nonempty_input" },
+  ],
+  [
+    "docwen_machine_remote:file_container_invalid",
+    { code: "docwen_file_container_invalid", category: "invalid_request", action: "choose_valid_input" },
+  ],
+  [
+    "docwen_machine_remote:file_container_unsupported",
+    {
+      code: "docwen_file_container_unsupported",
+      category: "unsupported",
+      action: "choose_supported_input_format",
+    },
+  ],
+  [
+    "docwen_machine_remote:file_container_unrecognized",
+    {
+      code: "docwen_file_container_unrecognized",
+      category: "invalid_request",
+      action: "inspect_input_format",
+    },
+  ],
+  [
+    "docwen_machine_remote:file_content_unrecognized",
+    { code: "docwen_file_content_unrecognized", category: "invalid_request", action: "inspect_input_format" },
+  ],
+  [
+    "docwen_machine_remote:file_format_confirmation_required",
+    {
+      code: "docwen_file_format_confirmation_required",
+      category: "invalid_request",
+      action: "check_file_extension",
+    },
+  ],
+  [
+    "docwen_machine_remote:unsupported_format",
+    { code: "docwen_unsupported_format", category: "unsupported", action: "choose_supported_input_format" },
+  ],
+  [
+    "docwen_machine_remote:PDF-SPLIT-INVALID-INPUT",
+    { code: "docwen_pdf_split_invalid_pages", category: "invalid_request", action: "check_pdf_pages" },
+  ],
+  [
+    "docwen_machine_remote:PDF-SPLIT-UNSUPPORTED-SHARED-FIELDS",
+    {
+      code: "docwen_pdf_split_shared_form_fields",
+      category: "unsupported",
+      action: "choose_pdf_without_shared_fields",
+    },
+  ],
+]);
+const WARNING_CODES = new Set(["staging_cleanup_failed", "lock_cleanup_failed"]);
+const QUALITY_WARNING_SEVERITIES = new Map([
+  ["MD2DOCX-NOTE-FIELD-UPDATE-REQUIRED", "warning"],
+  ["MD2DOCX-EMBED-SOURCE-MISSING", "warning"],
+  ["DOCX2MD-NOTE-DEFINITION-LOSS", "warning"],
+  ["DOCX2MD-TABLE-ROLES-STALE", "warning"],
+  // Core emits an informational diagnostic when all requested checks are disabled.
+  ["POSTPROCESS_PROOFREAD_SKIPPED", "info"],
+]);
 const PROCESS_CLEANUP_REASONS = new Set([
   "windows_wrapper_kill_failed",
   "linux_owner_unconfirmed",
@@ -127,13 +205,17 @@ export function diagnosticSummary({
   publication,
   warnings = publication?.warnings ?? [],
   outputCount = 0,
-  diagnosticCount = 0,
+  completedDiagnostics = [],
+  diagnosticCount = completedDiagnostics.length,
+  markdownChecksSkipped = false,
 }: {
   error?: unknown;
   publication?: Publication;
   warnings?: PublicationWarning[];
   outputCount?: number;
   diagnosticCount?: number;
+  completedDiagnostics?: readonly JsonObject[];
+  markdownChecksSkipped?: boolean;
 } = {}): JsonObject {
   const machineError = error instanceof DocWenMachineError ? error : undefined;
   const candidate = machineError?.code;
@@ -142,6 +224,7 @@ export function diagnosticSummary({
       ? LOCAL_FAILURES[candidate]
       : undefined;
   const remote = typeof candidate === "string" && candidate.startsWith("docwen_machine_remote:");
+  const remoteFailure = candidate === undefined ? undefined : REMOTE_FAILURES.get(candidate);
   const reportedCategory = remote ? member(machineError?.details.category, REMOTE_CATEGORIES) : undefined;
   const systemCandidate =
     machineError?.details.system_code ??
@@ -152,7 +235,11 @@ export function diagnosticSummary({
       : undefined;
   const cancelled = error instanceof Error && error.name === "AbortError";
   const category =
-    reportedCategory ?? system?.category ?? local?.category ?? (cancelled ? "cancelled" : "unknown");
+    remoteFailure?.category ??
+    reportedCategory ??
+    system?.category ??
+    local?.category ??
+    (cancelled ? "cancelled" : "unknown");
   const summary: JsonObject = {
     schema: "docwen.openclaw-diagnostic.v1",
     outcome: error !== undefined ? "failed" : warnings.length ? "warning" : "success",
@@ -166,6 +253,7 @@ export function diagnosticSummary({
       error !== undefined
         ? (system?.action ??
           local?.action ??
+          remoteFailure?.action ??
           (reportedCategory ? REMOTE_ACTIONS[reportedCategory] : undefined) ??
           "review_failure")
         : warnings.length
@@ -180,7 +268,9 @@ export function diagnosticSummary({
         reason: member(cleanup.reason, PROCESS_CLEANUP_REASONS) ?? "unknown",
       };
     }
-    summary.error_code = local ? candidate : remote ? "remote_error" : cancelled ? "cancelled" : "unknown";
+    summary.error_code =
+      remoteFailure?.code ??
+      (local ? candidate : remote ? "remote_error" : cancelled ? "cancelled" : "unknown");
     summary.error_category = category;
     if (system) summary.system_code = systemCandidate;
     if (remote && typeof machineError?.details.retryable === "boolean") {
@@ -199,13 +289,35 @@ export function diagnosticSummary({
     }
   }
   if (publication?.state === "published") {
-    summary.outcome = publication.warnings.length ? "warning" : "success";
+    const qualityWarningCodes = new Set<string>();
+    let qualityWarningCount = 0;
+    for (const { code, severity } of completedDiagnostics) {
+      const known =
+        typeof code === "string" &&
+        typeof severity === "string" &&
+        QUALITY_WARNING_SEVERITIES.get(code) === severity;
+      if (!known && severity !== "warning" && severity !== "error") continue;
+      qualityWarningCodes.add(known ? code : "other_quality_warning");
+      qualityWarningCount++;
+    }
+    summary.quality_warning_count = boundedCount(qualityWarningCount);
+    summary.quality_warning_codes = [...qualityWarningCodes];
+    summary.outcome = publication.warnings.length || qualityWarningCount ? "warning" : "success";
     summary.retry = "do_not_retry";
-    summary.recovery_action = publication.warnings.length ? "review_cleanup_keep_outputs" : "open_result";
+    summary.recovery_action = publication.warnings.length
+      ? "review_cleanup_keep_outputs"
+      : qualityWarningCount
+        ? "review_output_quality"
+        : "open_result";
   } else if (publication?.state === "unconfirmed") {
     summary.outcome = "unconfirmed";
     summary.retry = "do_not_retry";
     summary.recovery_action = "review_recovery_paths";
+  } else if (!publication && error === undefined && markdownChecksSkipped) {
+    summary.outcome = "warning";
+    summary.quality_warning_count = 1;
+    summary.quality_warning_codes = ["markdown_proofread_skipped"];
+    if (!warnings.length) summary.recovery_action = "enable_proofreading_rules";
   }
   return summary;
 }
