@@ -39,7 +39,9 @@ vi.mock("node:child_process", async (original) => {
 });
 
 import { runDocWenMachineQuery, runDocWenMachineTask } from "./machine-client.js";
-import { MachineFrameDecoder } from "./machine-framing.js";
+import { decodeFrames } from "../machine-runtime/index.js";
+import { PassThrough } from "node:stream";
+import { methods, transform } from "./test-fixtures.js";
 
 // Controlled process/transport fixture only. It is not DocWen, Gateway, LLM, or packaged acceptance.
 const producer = String.raw`
@@ -93,8 +95,8 @@ function handle(message) {
     case 'initialize': {
       const initialized = () => reply(message, {
         protocol: { name: 'docwen.machine', major: 2, minor: 0 },
-        server: { name: 'DocWen', version: '0.12.1' },
-        artifact_bundle_schema: 'docwen.artifact_bundle.v3'
+        server: { name: 'DocWen', version: '0.24.2' },
+        methods:${JSON.stringify(methods)}, features:{progress:true,cancellation:true},max_concurrent_tasks:1, artifact_bundle_schema: 'docwen.artifact_bundle.v3'
       });
       if (mode === 'stdin_query') closeInput(initialized);
       else initialized();
@@ -116,9 +118,10 @@ function handle(message) {
       if (mode === 'normal_descendant') cooperativeHelper = spawnHelper(true);
       reply(message, { all_ok: true, checks: [] });
       break;
+    case 'capability/list': reply(message,{capabilities:[${JSON.stringify(transform)}]});break;
     case 'task/plan':
-      if (mode === 'stdin_task') closeInput(() => reply(message, { plan_id: 'plan.1', capability_id: message.params.capability_id }));
-      else reply(message, { plan_id: 'plan.1', capability_id: message.params.capability_id });
+      if (mode === 'stdin_task') closeInput(() => reply(message, { plan_id: 'plan.1', capability_id:message.params.capability_id,warnings:[],limitations:[],effective_options:message.params.options,output_shape:${JSON.stringify(transform.output_shape)},requires_confirmation:false }));
+      else reply(message, { plan_id: 'plan.1', capability_id:message.params.capability_id,warnings:[],limitations:[],effective_options:message.params.options,output_shape:${JSON.stringify(transform.output_shape)},requires_confirmation:false });
       break;
     case 'task/execute':
       closeInput(() => reply(message, { task_id: 'task.1', state: 'accepted' }));
@@ -478,14 +481,15 @@ describe("Machine transport and owned process lifecycle with controlled real sub
     const operation = runDocWenMachineTask({ ...invocation.options, signal: controller.signal });
     void operation.catch(() => {});
     const accepted = new Promise<void>((resolve) => {
-      const decoder = new MachineFrameDecoder();
-      state.child!.stdout!.on("data", (chunk: Buffer) => {
-        for (const message of decoder.feed(chunk)) {
+      const observer = new PassThrough();
+      state.child!.stdout!.pipe(observer);
+      void (async () => {
+        for await (const message of decodeFrames(observer)) {
           if ((message.result as { state?: string } | undefined)?.state === "accepted") {
             setImmediate(resolve);
           }
         }
-      });
+      })();
     });
     await Promise.race([
       accepted,

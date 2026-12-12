@@ -17,7 +17,8 @@ import validReport from "../../contracts/docwen/fixtures/valid/proofread-report.
 import obsoleteReport from "../../contracts/docwen/fixtures/invalid/proofread-report.old-version-field.json" with { type: "json" };
 import sourceWord from "../../contracts/docwen/fixtures/valid/machine.source-proofread-capability.response.json" with { type: "json" };
 import { executeDocWenTool } from "./client.js";
-import { DocWenMachineError, validateArtifactBundle, type MachineTaskCompleted } from "./machine-client.js";
+import { validateArtifactBundle } from "./test-fixtures.js";
+import { DocWenMachineError, type MachineTaskCompleted } from "./machine-client.js";
 import type * as MachineClientModule from "./machine-client.js";
 import type * as OutputTransactionModule from "./output-transaction.js";
 import * as publisher from "./publish-path.js";
@@ -268,7 +269,8 @@ describe("reading the completed Markdown validation report", () => {
     });
     mocks.task.mockImplementationOnce(async (options) => {
       const task: MachineTaskCompleted = await originalTask(options);
-      const report = task.bundle.artifacts[0]!;
+      const report = { ...task.bundle.artifacts[0]! };
+      task.bundle.artifacts[0] = report;
       report.size_bytes = verified.length;
       report.sha256 = createHash("sha256").update(verified).digest("hex");
       report.media_type = "application/json";
@@ -395,6 +397,7 @@ describe("reading the completed Markdown validation report", () => {
   });
 
   it.each([
+    ["incorrect summary count", { ...validReport, summary: { typo: 1 } }],
     ["JSON scalar", null],
     ["obsolete schema", obsoleteReport],
     ["invalid issue", { ...validReport, issues: [{}] }],
@@ -417,12 +420,52 @@ describe("reading the completed Markdown validation report", () => {
     ],
   ] as const)("rejects verified bytes that do not contain a v2 report (%s)", async (_name, report) => {
     const file = await input();
+    await writeFile(file, "");
     const listStaging = returnReport(Buffer.from(JSON.stringify(report)));
     const result = await executeDocWenTool("docwen_validate_markdown", { file }, {});
     expect(result).toMatchObject({ status: "failed", error: { code: "docwen_validation_report_invalid" } });
     expect(result).not.toHaveProperty("report");
     await expect(listStaging()).rejects.toMatchObject({ code: "ENOENT" });
   });
+
+  it.each(["duplicate", "changed source", "different flags", "wrong match"])(
+    "checks staged report semantics (%s)",
+    async (mode) => {
+      const file = await input();
+      await writeFile(file, mode === "wrong match" ? "A" : "");
+      const report =
+        mode === "wrong match"
+          ? {
+              ...validReport,
+              source: {
+                ...validReport.source,
+                content_sha256: createHash("sha256").update("A").digest("hex"),
+              },
+              issues: [fullwidthDigit],
+              summary: { symbol_correct: 1 },
+            }
+          : validReport;
+      const json = JSON.stringify(report);
+      const bytes = Buffer.from(mode === "duplicate" ? json.replace("{", '{"file":"other.md",') : json);
+      const listStaging = returnReport(bytes, bytes, async () => {
+        if (mode === "changed source") await writeFile(file, "changed");
+      });
+      const params =
+        mode === "different flags"
+          ? { file, enableSymbolCorrection: !validReport.checks_enabled.symbol_correction }
+          : { file };
+      const result = await executeDocWenTool("docwen_validate_markdown", params, {});
+      expect(result).toMatchObject({
+        status: "failed",
+        error: {
+          code:
+            mode === "changed source" ? "docwen_machine_integrity_error" : "docwen_validation_report_invalid",
+        },
+      });
+      expect(result).not.toHaveProperty("report");
+      await expect(listStaging()).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
 
   it("rejects a valid report for different Markdown bytes", async () => {
     const file = await input();
@@ -907,7 +950,8 @@ describe("write tool publication results", () => {
       mocks.task.mockImplementationOnce(async (options) => {
         const completed: MachineTaskCompleted = await originalTask(options);
         completed.plan.capability_id = wordCapability.capability_id;
-        const artifact = completed.bundle.artifacts[0]!;
+        const artifact = { ...completed.bundle.artifacts[0]! };
+        completed.bundle.artifacts[0] = artifact;
         artifact.logical_path = "result.docx";
         artifact.media_type = wordCapability.output_media_types[0]!;
         completed.diagnostics = [

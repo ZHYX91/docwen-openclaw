@@ -9,6 +9,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  writeFileSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import process from "node:process";
@@ -36,6 +37,57 @@ export const OPENCLAW_BUILD_VERSION = verifyOpenClawBuildInput(
   fileURLToPath(new URL("../", import.meta.url)),
 );
 
+const CLIENT_FILES = [
+  "LICENSE",
+  "bundle-diagnostics.d.ts",
+  "bundle-diagnostics.js",
+  "bundle-graph.d.ts",
+  "bundle-graph.js",
+  "bundle-metadata.d.ts",
+  "bundle-metadata.js",
+  "bundle.d.ts",
+  "bundle.js",
+  "bytes.d.ts",
+  "bytes.js",
+  "frames.d.ts",
+  "frames.js",
+  "index.d.ts",
+  "index.js",
+  "json.d.ts",
+  "json.js",
+  "markdown-navigation.d.ts",
+  "markdown-navigation.js",
+  "markdown.d.ts",
+  "markdown.js",
+  "proofread.d.ts",
+  "proofread.js",
+  "session-errors.d.ts",
+  "session-errors.js",
+  "session-router.d.ts",
+  "session-router.js",
+  "session.d.ts",
+  "session.js",
+  "text.d.ts",
+  "text.js",
+  "transport.d.ts",
+  "transport.js",
+  "types.d.ts",
+  "types.js",
+  "wire-bindings.d.ts",
+  "wire-bindings.js",
+  "wire-catalog.d.ts",
+  "wire-catalog.js",
+  "wire-contracts.d.ts",
+  "wire-contracts.js",
+  "wire-options.d.ts",
+  "wire-options.js",
+  "wire-slots.d.ts",
+  "wire-slots.js",
+  "wire-values.d.ts",
+  "wire-values.js",
+  "wire.d.ts",
+  "wire.js",
+];
 export const RELEASE_FILES = Object.freeze(
   [
     "LICENSE",
@@ -46,8 +98,7 @@ export const RELEASE_FILES = Object.freeze(
     "contracts/docwen/schemas/docwen.proofread_report.v2.schema.json",
     "dist/config.d.ts",
     "dist/config.js",
-    "dist/docwen/bundle-metadata.d.ts",
-    "dist/docwen/bundle-metadata.js",
+    ...CLIENT_FILES.map((name) => "dist/machine-runtime/" + name),
     "dist/docwen/client.d.ts",
     "dist/docwen/client.js",
     "dist/docwen/diagnostics.d.ts",
@@ -68,8 +119,7 @@ export const RELEASE_FILES = Object.freeze(
     "dist/docwen/machine-client.js",
     "dist/docwen/machine-error.d.ts",
     "dist/docwen/machine-error.js",
-    "dist/docwen/machine-framing.d.ts",
-    "dist/docwen/machine-framing.js",
+
     "dist/docwen/path.d.ts",
     "dist/docwen/path.js",
     "dist/index.d.ts",
@@ -183,6 +233,11 @@ function verifyPackageIdentity(entries) {
   if (build.openclawVersion !== OPENCLAW_BUILD_VERSION || build.pluginSdkVersion !== OPENCLAW_BUILD_VERSION) {
     fail("release_openclaw_build_invalid");
   }
+  if (
+    pkg.dependencies?.["@zhyx91/docwen-machine-client"] !== undefined ||
+    pkg.optionalDependencies?.["@zhyx91/docwen-machine-client"] !== undefined
+  )
+    fail("release_external_client_dependency");
   const peers = assertPlainObject(pkg.peerDependencies, "release_peer_dependencies_invalid");
   if (peers.openclaw !== OPENCLAW_BUILD_VERSION || Object.keys(peers).length !== 1) {
     fail("release_peer_dependencies_invalid");
@@ -287,8 +342,7 @@ function parseTarArchive(archive) {
     offset = paddedEnd;
   }
   if (!foundEnd) fail("tar_end_marker_missing");
-  assertExactFileSet(entries.keys(), "release_file_set_mismatch");
-  verifyPackageIdentity(entries);
+
   return { entries, metadata };
 }
 
@@ -345,6 +399,12 @@ export function verifyTarballBuffer(tarball, expectedReport) {
     fail("release_gzip_invalid");
   }
   const parsed = parseTarArchive(archive);
+  assertExactFileSet(parsed.entries.keys(), "release_file_set_mismatch");
+  verifyPackageIdentity(parsed.entries);
+  for (const [name, bytes] of clientFiles(fileURLToPath(new URL("../", import.meta.url)))) {
+    if (!parsed.entries.get("dist/machine-runtime/" + name)?.equals(bytes))
+      fail("release_client_mismatch", name);
+  }
   const sha256 = createHash("sha256").update(tarball).digest("hex");
 
   if (expectedReport !== undefined) {
@@ -454,6 +514,7 @@ function walkRegularFiles(root, current = root) {
 
 export function buildReleaseCandidate(repoRoot, workRoot, npmCli) {
   verifyOpenClawBuildInput(repoRoot, { requireInstalled: true });
+  prepareClient(repoRoot, "src");
   const packageRoot = join(workRoot, "package");
   const packDestination = join(workRoot, "pack");
   const temporaryDirectory = join(workRoot, "tmp");
@@ -479,6 +540,7 @@ export function buildReleaseCandidate(repoRoot, workRoot, npmCli) {
     { cwd: repoRoot, env: environment },
     "release_typescript_build_failed",
   );
+  prepareClient(repoRoot, join(packageRoot, "dist"));
   const generatedDist = walkRegularFiles(join(packageRoot, "dist")).map((path) => `dist/${path}`);
   for (const path of generatedDist) chmodSync(join(packageRoot, ...path.split("/")), 0o644);
   const expectedDist = [...RELEASE_DIST_FILES].sort();
@@ -518,6 +580,69 @@ function resolveCandidateRealPath(path) {
       if (parent === current) throw error;
       missingSegments.unshift(basename(current));
       current = parent;
+    }
+  }
+}
+
+export function clientFiles(repoRoot) {
+  const name = "@zhyx91/docwen-machine-client";
+  const file = "vendor/zhyx91-docwen-machine-client-0.1.0.tgz";
+  const manifest = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
+  const lock = JSON.parse(readFileSync(join(repoRoot, "package-lock.json"), "utf8")).packages;
+  const dep = lock["node_modules/" + name];
+  const archive = join(repoRoot, file);
+  if (!lstatSync(join(repoRoot, "vendor")).isDirectory() || !lstatSync(archive).isFile())
+    fail("client_archive_not_regular");
+  const bytes = readFileSync(archive);
+  if (
+    createHash("sha256").update(bytes).digest("hex") !==
+      "ebe578effa85d3cbf521b784c28d2400dbff76ec01e4494249bd20e8559e4690" ||
+    manifest.devDependencies?.[name] !== "file:" + file ||
+    lock[""].devDependencies?.[name] !== "file:" + file ||
+    dep?.resolved !== "file:" + file ||
+    dep.dev !== true ||
+    dep.version !== "0.1.0" ||
+    dep.integrity !== "sha512-" + createHash("sha512").update(bytes).digest("base64")
+  )
+    fail("client_archive_mismatch");
+  const { entries } = parseTarArchive(gunzipSync(bytes, { maxOutputLength: MAX_UNPACKED_BYTES }));
+  const pkg = parseJsonEntry(entries, "package.json", "client_manifest_invalid");
+  if (
+    pkg.name !== name ||
+    pkg.version !== dep.version ||
+    pkg.license !== "MIT" ||
+    entries.size !== CLIENT_FILES.length + 2
+  )
+    fail("client_manifest_invalid");
+  return new Map(
+    CLIENT_FILES.map((key) => {
+      const data = entries.get(key === "LICENSE" ? key : "dist/" + key);
+      if (!data) fail("client_entry_missing", key);
+      return [key, data];
+    }),
+  );
+}
+
+export function prepareClient(repoRoot, target) {
+  const files = clientFiles(repoRoot);
+  const dir = resolve(repoRoot, target, "machine-runtime");
+  if (!lstatSync(dirname(dir)).isDirectory()) fail("client_directory_invalid");
+  mkdirSync(dir, { recursive: true });
+  if (!lstatSync(dir).isDirectory()) fail("client_directory_invalid");
+  for (const name of readdirSync(dir)) {
+    if (!files.has(name)) fail("unexpected_client_file", name);
+  }
+  for (const [name, bytes] of files) {
+    const destination = join(dir, name);
+    try {
+      writeFileSync(destination, bytes, { flag: "wx" });
+    } catch (error) {
+      if (
+        error.code !== "EEXIST" ||
+        !lstatSync(destination).isFile() ||
+        !readFileSync(destination).equals(bytes)
+      )
+        fail("client_copy_mismatch", name);
     }
   }
 }

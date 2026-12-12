@@ -2,7 +2,7 @@
 
 [English](https://github.com/ZHYX91/docwen-openclaw/blob/main/README.md) · [简体中文](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/user-guides/README.zh-CN.md) · [繁體中文](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/user-guides/README.zh-TW.md) · [Deutsch](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/user-guides/README.de-DE.md) · [Français](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/user-guides/README.fr-FR.md) · [Español](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/user-guides/README.es-ES.md) · [Português](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/user-guides/README.pt-BR.md) · [Русский](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/user-guides/README.ru-RU.md) · [日本語](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/user-guides/README.ja-JP.md) · [한국어](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/user-guides/README.ko-KR.md) · [Tiếng Việt](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/user-guides/README.vi-VN.md) · [العربية](https://github.com/ZHYX91/docwen-openclaw/blob/main/docs/user-guides/README.ar.md)
 
-在 OpenClaw 中使用 DocWen 檢查文件、轉換檔案，並處理 PDF 和試算表。檔案留在執行 OpenClaw Gateway 的電腦上，由這台電腦安裝的 DocWen 在本機處理。
+在 OpenClaw 中使用 **DocWen · 博文簡記** 檢查文件、轉換檔案，並處理 PDF 和試算表。博文簡記會在執行 OpenClaw Gateway 的電腦上就地處理檔案。
 
 使用此外掛前，請先另外安裝 **DocWen 0.24.2 或更新版本**。[下載外掛](https://github.com/ZHYX91/docwen-openclaw/releases)。
 

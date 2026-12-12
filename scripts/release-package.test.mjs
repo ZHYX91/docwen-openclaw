@@ -1,4 +1,7 @@
+import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { makeTarball } from "./testing/release-fixtures.mjs";
@@ -10,6 +13,7 @@ import {
   RELEASE_FILES,
   RELEASE_TARBALL_FILENAME,
   assertExternalOutputDirectory,
+  clientFiles,
   formatSha256Sums,
   verifyTarballBuffer,
 } from "./release-package-lib.mjs";
@@ -28,6 +32,41 @@ describe("release tarball verification", () => {
     expect(sourcePaths(pack.files.map((file) => file.path))).toEqual(sourcePaths(RELEASE_FILES));
   }, 15_000);
 
+  it.each(["dependencies", "optionalDependencies"])("rejects external Machine client in %s", (field) => {
+    expect(() =>
+      verifyTarballBuffer(
+        makeTarball({ packageOverrides: { [field]: { "@zhyx91/docwen-machine-client": "0.1.0" } } }),
+      ),
+    ).toThrow("release_external_client_dependency");
+  });
+
+  it.each(["archive", "integrity", "path"])(
+    "rejects a changed Machine client %s before extracting it",
+    (field) => {
+      const root = mkdtempSync(join(tmpdir(), "docwen-client-pin-"));
+      try {
+        const file = "vendor/zhyx91-docwen-machine-client-0.1.0.tgz";
+        mkdirSync(join(root, "vendor"));
+        const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+        const entry = lock.packages["node_modules/@zhyx91/docwen-machine-client"];
+        if (field === "integrity") entry.integrity = "sha512-invalid";
+        if (field === "path") entry.resolved = "file:elsewhere.tgz";
+        writeFileSync(join(root, file), field === "archive" ? Buffer.from("different") : readFileSync(file));
+        writeFileSync(join(root, "package.json"), readFileSync("package.json"));
+        writeFileSync(join(root, "package-lock.json"), JSON.stringify(lock));
+        expect(() => clientFiles(root)).toThrow("client_archive_mismatch");
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each(["index.js", "types.d.ts", "LICENSE"])("rejects changed embedded client bytes for %s", (name) => {
+    const changed = makeTarball({
+      contentsByPath: new Map([["dist/machine-runtime/" + name, Buffer.from("changed")]]),
+    });
+    expect(() => verifyTarballBuffer(changed)).toThrow("release_client_mismatch");
+  });
   it("accepts the exact regular-file package contract", () => {
     const result = verifyTarballBuffer(makeTarball());
     expect([...result.entries.keys()].sort()).toEqual(RELEASE_FILES);

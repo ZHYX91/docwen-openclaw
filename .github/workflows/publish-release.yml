@@ -88,6 +88,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node scripts/prepare-client.mjs
           npm ci
           npm run check:source
       - name: Build and verify one plugin archive
@@ -224,6 +225,8 @@ jobs:
           package-manager-cache: false
       - name: Audit and install the official npm distribution
         run: node scripts/release-security.mjs toolchain
+      - name: Verify embedded Machine client
+        run: node scripts/prepare-client.mjs
       - name: Install the candidate lockfile
         run: npm ci
       - name: Download the selected plugin archive

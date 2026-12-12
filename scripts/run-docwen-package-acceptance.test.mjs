@@ -69,7 +69,7 @@ describe("plugin archive used by the acceptance wrapper", () => {
       "  if (!markdown) {",
       "    const neutral = JSON.parse(readFileSync(request.inputs[0].locator.path));",
       "    for (const resource of neutral.document.resources) {",
-      '      if (hash(Buffer.from(resource.content_base64, "base64")) !== resource.sha256) throw new Error("resource integrity mismatch");',
+      '      if (hash(Buffer.from(resource.content_base64, "base64")) !== resource.sha256) throw Object.assign(new Error("resource integrity mismatch"), {code:"docwen_machine_remote:docwen.resolved_document.invalid", details:{phase:"task/failed"}});',
       "    }",
       "  }",
       '  const bytes = Buffer.from(markdown ? "Architecture ^h-7f3a\\nFigure: System overview ^system-overview" : "synthetic DOCX for wrapper test");',

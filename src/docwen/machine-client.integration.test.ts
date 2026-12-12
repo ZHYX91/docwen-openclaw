@@ -120,7 +120,7 @@ describe.skipIf(!candidate)("DocWen Machine Protocol v2 packaged exact-two clien
           inputs: [
             {
               input_id: "input.2",
-              locator: { kind: "local_path", path: join(staging, artifact!.locator) },
+              locator: { kind: "local_path", path: artifact!.absolutePath },
               kind: "document",
               role: "source",
               logical_path: "round-trip/output.docx",
@@ -187,7 +187,10 @@ describe.skipIf(!candidate)("DocWen Machine Protocol v2 packaged exact-two clien
       });
       expect.fail("expected task to be rejected");
     } catch (error) {
-      expect(String(error)).toMatch(/resource|integrity|sha256|binding/i);
+      expect(error).toMatchObject({
+        code: "docwen_machine_remote:docwen.resolved_document.invalid",
+        details: { phase: "task/failed" },
+      });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

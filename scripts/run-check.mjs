@@ -3,7 +3,7 @@ import process from "node:process";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { verifyOpenClawBuildInput } from "./openclaw-build.mjs";
-import { assertReleaseToolchain } from "./release-package-lib.mjs";
+import { assertReleaseToolchain, prepareClient } from "./release-package-lib.mjs";
 import { runDevelopmentAudit } from "./development-audit.mjs";
 
 export function runRepositoryChecks({
@@ -52,7 +52,14 @@ export function runRepositoryChecks({
     if (status !== 0) return status;
   }
   if (mode === "build") {
-    return run([join(repoRoot, "node_modules", "typescript", "bin", "tsc"), "-p", "tsconfig.build.json"]);
+    prepareClient(repoRoot, "src");
+    const status = run([
+      join(repoRoot, "node_modules", "typescript", "bin", "tsc"),
+      "-p",
+      "tsconfig.build.json",
+    ]);
+    if (status === 0) prepareClient(repoRoot, "dist");
+    return status;
   }
   return 0;
 }

@@ -1,6 +1,6 @@
 # 常見用法
 
-請使用 Gateway 電腦上的絕對路徑。先用 `docwen_info` 確認 DocWen 可用，並啟用 `docwen_convert` 才能寫入檔案。
+請使用 Gateway 電腦上的絕對路徑。先用 `docwen_info` 確認 **DocWen · 博文簡記** 可用，並啟用 `docwen_convert` 才能寫入檔案。
 
 預設的 `language: "auto"` 會在支援語言選項的操作中使用 DocWen 儲存的輸出語言，文件內文仍保留原本的語言。
 

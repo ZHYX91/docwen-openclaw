@@ -91,6 +91,8 @@ jobs:
           [[ "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]
           npm install --global "$package_manager"
           test "$(npm --version)" = "${package_manager#npm@}"
+      - name: Verify embedded Machine client
+        run: node scripts/prepare-client.mjs
       - name: Install dependencies
         run: npm ci
       - name: Run repository gates

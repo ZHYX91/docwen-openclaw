@@ -1,6 +1,7 @@
+import { constants as bufferLimits } from "node:buffer";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, mkdir, mkdtemp, realpath } from "node:fs/promises";
+import { lstat, open, mkdir, mkdtemp, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
@@ -8,6 +9,13 @@ import { buffer } from "node:stream/consumers";
 
 import { Check, type XSchema } from "typebox/schema";
 
+import {
+  PROOFREAD_REPORT_LIMIT_BYTES,
+  parseProofreadReport,
+  verifyProofreadSource,
+  ProofreadError,
+  type ProofreadChecks,
+} from "../machine-runtime/index.js";
 import type { DocWenPluginConfig } from "../config.js";
 import { WRITE_TOOL_NAMES } from "../tools/catalog.js";
 import {
@@ -22,7 +30,7 @@ import {
   runDocWenMachineQueries,
   runDocWenMachineTask,
 } from "./machine-client.js";
-import { isJsonObject } from "./machine-framing.js";
+import { isJsonObject } from "./machine-client.js";
 import { isFullyQualifiedHostPath, resolveDocWenBinary } from "./path.js";
 import { diagnosticSummary } from "./diagnostics.js";
 import { atomicCommitBundle, preflightOutputDirectory, preferredArtifact } from "./output-transaction.js";
@@ -87,7 +95,6 @@ const INPUT_MEDIA_TYPES: Readonly<Record<string, string>> = {
   ".webp": "image/webp",
 };
 
-const MAX_REPORT_BYTES = 16 * 1024 * 1024;
 export const MAX_PDF_PAGE_EXPRESSION_LENGTH = 4096;
 const MAX_PDF_PAGE_TERMS = 1024;
 const MAX_PDF_PAGES = 100_000;
@@ -446,6 +453,41 @@ function proofreadingOptions(params: Params): JsonObject {
   return options;
 }
 
+async function verifiedMarkdown(input: MachineInputHandle, signal?: AbortSignal) {
+  try {
+    signal?.throwIfAborted();
+    const file = input.locator.path;
+    const info = await lstat(file, { bigint: true });
+    if (
+      !info.isFile() ||
+      info.size !== BigInt(input.size_bytes) ||
+      input.size_bytes > bufferLimits.MAX_STRING_LENGTH
+    )
+      throw new Error();
+    const handle = await open(file, "r");
+    try {
+      const opened = await handle.stat({ bigint: true });
+      if (!opened.isFile() || opened.dev !== info.dev || opened.ino !== info.ino) throw new Error();
+      const bytes = await buffer(
+        handle.createReadStream({ autoClose: false, end: input.size_bytes, signal }),
+      );
+      return await verifyProofreadSource(input, bytes, {
+        maxBytes: bufferLimits.MAX_STRING_LENGTH,
+        sha256: (data) => createHash("sha256").update(data).digest("hex"),
+        signal,
+      });
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    signal?.throwIfAborted();
+    throw new DocWenMachineError(
+      "docwen_machine_integrity_error",
+      "Could not verify the Markdown input for the proofreading report.",
+    );
+  }
+}
+
 async function validateMarkdown(
   binaryPath: string,
   params: Params,
@@ -472,7 +514,7 @@ async function validateMarkdown(
   const cleanup = newPublication();
   try {
     const preferred = preferredArtifact(execution.completed.bundle);
-    if (preferred?.media_type !== JSON_MEDIA_TYPE || preferred.size_bytes > MAX_REPORT_BYTES) {
+    if (preferred?.media_type !== JSON_MEDIA_TYPE || preferred.size_bytes > PROOFREAD_REPORT_LIMIT_BYTES) {
       throw new DocWenMachineError(
         "docwen_validation_report_invalid",
         "DocWen returned an invalid validation report.",
@@ -504,44 +546,34 @@ async function validateMarkdown(
         "The validation report changed after verification.",
       );
     }
-    let report: unknown;
-    try {
-      report = JSON.parse(bytes.toString("utf8"));
-    } catch (error) {
-      throw new DocWenMachineError(
-        "docwen_validation_report_invalid",
-        "DocWen validation report is not valid JSON.",
-        { cause: error instanceof Error ? error.message : String(error) },
-      );
+    const input = execution.inputs[0]!;
+    const source = await verifiedMarkdown(input, signal);
+    const effective = execution.completed.plan.effective_options;
+    const expected: Partial<Record<keyof ProofreadChecks, boolean>> = {};
+    for (const option of Object.values(PROOFREADING_OPTIONS)) {
+      const value = options[option] ?? (isJsonObject(effective) ? effective[option] : undefined);
+      if (typeof value === "boolean")
+        expected[option.slice("enable_".length) as keyof ProofreadChecks] = value;
     }
-    if (!isJsonObject(report) || !isJsonObject(report.source) || !Check(PROOFREAD_REPORT_SCHEMA, report)) {
+    let report;
+    try {
+      report = parseProofreadReport(bytes, source, expected);
+      if (!Check(PROOFREAD_REPORT_SCHEMA, report)) throw new ProofreadError("invalid_proofread_report");
+    } catch (error) {
+      if (error instanceof ProofreadError && error.code === "proofread_source_mismatch")
+        throw new DocWenMachineError(
+          "docwen_machine_integrity_error",
+          "The proofreading report describes a different Markdown input.",
+        );
       throw new DocWenMachineError(
         "docwen_validation_report_invalid",
         "DocWen returned an invalid v2 proofreading report.",
       );
     }
-    if (report.source.content_sha256 !== execution.inputs[0]!.sha256) {
-      throw new DocWenMachineError(
-        "docwen_machine_integrity_error",
-        "The proofreading report describes a different Markdown input.",
-      );
-    }
-    // The v2 report schema requires these four boolean fields.
-    const checks = report.checks_enabled as Record<string, boolean>;
-    const checksEnabled = {
-      symbol_pairing: checks.symbol_pairing,
-      symbol_correction: checks.symbol_correction,
-      typos_rule: checks.typos_rule,
-      sensitive_word: checks.sensitive_word,
-    };
+    signal?.throwIfAborted();
+    const { checks_enabled: checksEnabled, issues } = report;
     const issueCounts = { typo: 0, symbol_correct: 0, symbol_pair: 0, sensitive: 0 };
-    const issues = objectArray(report.issues, "proofreading issues");
-    for (const issue of issues) {
-      const rule = issue.rule_key;
-      if (typeof rule === "string" && Object.hasOwn(issueCounts, rule)) {
-        issueCounts[rule as keyof typeof issueCounts]++;
-      }
-    }
+    for (const issue of issues) issueCounts[issue.rule_key]++;
     await cleanupPublicationPath(execution.temporaryRoot, cleanup);
     const summary = diagnosticSummary({
       diagnosticCount: issues.length,

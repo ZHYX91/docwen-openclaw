@@ -17,6 +17,7 @@ import type { Duplex } from "node:stream";
 export const LINUX_OWNER_SHA256 = "c393a16413522e530da56a4ef3feebd006388401ec8c9b4d739c565474bc7b86";
 export type LinuxOwner = Readonly<{
   kind: "linux-supervisor";
+  ready?: Promise<void>;
   completion: Promise<void>;
   stop: () => void;
   diagnostics?: Record<string, string>;
@@ -113,6 +114,17 @@ export function spawnLinuxOwnedMachine(
     rejectCompletion = reject;
   });
   void completion.catch(() => undefined);
+  let accept!: () => void;
+  const accepted = new Promise<void>((resolve) => {
+    accept = resolve;
+  });
+  const started = Promise.race([
+    accepted,
+    completion.then(() => {
+      throw new Error("Linux owner stopped before READY.");
+    }),
+  ]);
+  void started.catch(() => undefined);
   let ready = false,
     done = false,
     stopping = false,
@@ -169,7 +181,10 @@ export function spawnLinuxOwnedMachine(
           stop();
           child.emit("error", error);
         }
-        if (!stopping) control.write("A");
+        if (!stopping) {
+          control.write("A");
+          accept();
+        }
       } else if (/^DWO1 DONE (?:[0-9]|[1-9][0-9]{1,2})$/u.test(line) && ready) {
         const code = Number(line.slice(10));
         if (code > 255) {
@@ -224,6 +239,7 @@ export function spawnLinuxOwnedMachine(
     child,
     ownership: {
       kind: "linux-supervisor",
+      ready: started,
       completion,
       stop,
       get diagnostics() {

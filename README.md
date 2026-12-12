@@ -76,6 +76,7 @@ Available conversions depend on your DocWen installation. The plugin checks the 
 ## Local development
 
 ```bash
+node scripts/prepare-client.mjs
 npm ci
 npm run check
 npx openclaw plugins validate --root . --entry ./dist/index.js

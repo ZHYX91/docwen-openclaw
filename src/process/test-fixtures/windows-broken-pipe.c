@@ -32,11 +32,13 @@ static int request(HANDLE input) {
   body[used] = 0;
   char *id = strstr(body, "\"id\":");
   if (!id) ExitProcess(96);
-  return atoi(id + 5);
+  int value = 0;
+  if (sscanf_s(id + 5, "\"%d\"", &value) != 1 || value < 1) ExitProcess(96);
+  return value;
 }
 static void reply(HANDLE output, int id, const char *result) {
   char json[2048], header[128]; DWORD count;
-  int size = sprintf_s(json, sizeof(json), "{\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":%s}", id, result);
+  int size = sprintf_s(json, sizeof(json), "{\"jsonrpc\":\"2.0\",\"id\":\"%d\",\"result\":%s}", id, result);
   int prefix = sprintf_s(header, sizeof(header), "Content-Length: %d\r\n\r\n", size);
   if (!WriteFile(output, header, prefix, &count, NULL) || count != prefix) ExitProcess(97);
   if (!WriteFile(output, json, size, &count, NULL) || count != size) ExitProcess(98);
@@ -55,15 +57,17 @@ int main(void) {
     SetStdHandle(STD_INPUT_HANDLE, INVALID_HANDLE_VALUE);
     record("stdin_closed", id);
   }
-  reply(output, id, "{\"protocol\":{\"name\":\"docwen.machine\",\"major\":2,\"minor\":0},\"server\":{\"name\":\"DocWen\",\"version\":\"0.12.1\"},\"artifact_bundle_schema\":\"docwen.artifact_bundle.v3\"}");
+  reply(output, id, "{\"protocol\":{\"name\":\"docwen.machine\",\"major\":2,\"minor\":0},\"server\":{\"name\":\"DocWen\",\"version\":\"0.24.2\"},\"artifact_bundle_schema\":\"docwen.artifact_bundle.v3\",\"features\":{\"progress\":true,\"cancellation\":true},\"methods\":[\"initialize\",\"capability/list\",\"health/check\",\"file/inspect\",\"resource/list\",\"gui/status\",\"gui/activate\",\"gui/open\",\"task/plan\",\"task/execute\",\"task/cancel\"],\"max_concurrent_tasks\":1}");
   if (!strcmp(mode, "stdin_task") || !strcmp(mode, "stdin_cancel")) {
+    id = request(input);
+    reply(output, id, "{\"capabilities\":[{\"capability_id\":\"transform.markdown.heading_numbering\",\"operation\":\"transform\",\"input_shape\":{\"slots\":[{\"role\":\"source\",\"kind\":\"document\",\"media_types\":[\"text/markdown\"],\"min_items\":1,\"max_items\":1}],\"undeclared_roles\":\"reject\"},\"output_media_types\":[\"text/markdown\"],\"output_shape\":{\"cardinality\":\"one\",\"artifact_kinds\":[\"document\"],\"relation_types\":[],\"atomic_bundle\":true},\"options_schema\":{},\"availability\":\"available\"}]}");
     id = request(input);
     if (!strcmp(mode, "stdin_task")) {
       if (!CloseHandle(input)) return 99;
       SetStdHandle(STD_INPUT_HANDLE, INVALID_HANDLE_VALUE);
       record("stdin_closed", id);
     }
-    reply(output, id, "{\"plan_id\":\"plan.1\",\"capability_id\":\"transform.markdown.heading_numbering\"}");
+    reply(output, id, "{\"plan_id\":\"plan.1\",\"capability_id\":\"transform.markdown.heading_numbering\",\"effective_options\":{},\"output_shape\":{\"cardinality\":\"one\",\"artifact_kinds\":[\"document\"],\"relation_types\":[],\"atomic_bundle\":true},\"warnings\":[],\"limitations\":[],\"requires_confirmation\":false}");
     if (!strcmp(mode, "stdin_cancel")) {
       id = request(input);
       if (!CloseHandle(input)) return 99;

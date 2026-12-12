@@ -111,8 +111,9 @@ Run `npm run acceptance:docwen-package` to verify the packaged plugin against a 
 - `src/plugin.ts`: thin OpenClaw plugin composition.
 - `src/config.ts`: strict plugin configuration schema.
 - `src/tools/`: tool catalog and parameter schemas.
-- `src/docwen/machine-framing.ts`: canonical Content-Length framing.
-- `src/docwen/machine-client.ts`: Machine v2 lifecycle, cancellation, and strict Bundle validation.
+- The pinned Machine client in `vendor/` handles framing, negotiation, request routing, cancellation and Bundle validation. Run `npm run client:prepare` before direct TypeScript or Vitest invocations. The npm scripts prepare these inputs automatically.
+- `src/docwen/machine-client.ts` adapts the owned process, checks input snapshots and empty staging directories, and retains locally verified copies until publication.
+- Both builds embed the client's ESM modules, declarations and MIT license in `dist/machine-runtime/`. Package verification compares each entry with the pinned archive. No external client installation is required.
 - `src/docwen/client.ts`: capability selection plus consumer-owned transactional commits.
 - `src/docwen/output-lock.ts`: OS-owned Windows/Linux output locking and release.
 - `src/process/runner.ts`: process-tree termination for cancellation and failure containment.

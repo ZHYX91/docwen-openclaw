@@ -38,6 +38,10 @@ describe("repository check npm dispatch", () => {
         mkdirSync(join(repo, "node_modules", "openclaw"));
         mkdirSync(join(repo, "node_modules", "typescript", "bin"), { recursive: true });
         mkdirSync(join(repo, "scripts"));
+        mkdirSync(join(repo, "src"));
+        mkdirSync(join(repo, "vendor"));
+        const archive = "vendor/zhyx91-docwen-machine-client-0.1.0.tgz";
+        writeFileSync(join(repo, archive), readFileSync(archive));
         const pkg = JSON.parse(readFileSync("package.json", "utf8"));
         for (const leaf of [
           "lint",
@@ -78,7 +82,7 @@ describe("repository check npm dispatch", () => {
         );
         writeFileSync(
           join(repo, "node_modules", "typescript", "bin", "tsc"),
-          'require("node:fs").writeFileSync("compiled", "true");',
+          'const fs=require("node:fs");fs.mkdirSync("dist");fs.writeFileSync("compiled","true");',
         );
         const result = spawnSync(process.execPath, [npmCli, "run", event], {
           cwd: repo,

@@ -12,7 +12,8 @@ import type * as ProcessRunner from "../process/runner.js";
 import { ProcessTreeTerminationError } from "../process/runner.js";
 import { diagnosticSummary } from "./diagnostics.js";
 import { newPublication, publicationFailure } from "./publication.js";
-import { encodeMachineFrame, MachineFrameDecoder, type JsonObject } from "./machine-framing.js";
+import { encodeMachineFrame, decode, methods, transform, validateArtifactBundle } from "./test-fixtures.js";
+import type { JsonObject } from "./machine-client.js";
 
 const { spawnMock, terminateProcessTreeMock, serverState } = vi.hoisted(() => ({
   spawnMock: vi.fn(),
@@ -22,6 +23,7 @@ const { spawnMock, terminateProcessTreeMock, serverState } = vi.hoisted(() => ({
   serverState: {
     behavior: "normal",
     cancelRequests: 0,
+    stageArtifact: "",
     corruptHash: false,
     executeSeen: false,
     requests: [] as JsonObject[],
@@ -59,7 +61,6 @@ import {
   runDocWenMachineQuery,
   runDocWenMachineQueries,
   runDocWenMachineTask,
-  validateArtifactBundle,
 } from "./machine-client.js";
 
 const temporaryRoots: string[] = [];
@@ -86,7 +87,7 @@ class FakeChild extends EventEmitter {
   readonly pid = 1234;
   killed = false;
   exitCode: number | null = null;
-  private readonly decoder = new MachineFrameDecoder();
+
   private taskPlan: JsonObject | null = null;
 
   constructor(private readonly executionTrace?: JsonObject[]) {
@@ -94,12 +95,14 @@ class FakeChild extends EventEmitter {
     if (serverState.behavior === "stderr_overflow") {
       queueMicrotask(() => this.stderr.write(Buffer.alloc(256 * 1024 + 1)));
     }
-    this.stdin.on("data", (chunk: Buffer) => {
-      for (const message of this.decoder.feed(Buffer.from(chunk))) this.handle(message);
+    this.stdin.on("data", async (chunk: Buffer) => {
+      for (const message of await decode([Buffer.from(chunk)])) this.handle(message);
     });
     this.stdin.on("finish", () =>
       queueMicrotask(() => {
         this.exitCode = 0;
+        this.stdout.end();
+        this.stderr.end();
         this.emit("close", 0);
       }),
     );
@@ -127,7 +130,15 @@ class FakeChild extends EventEmitter {
                 code: -32602,
                 message: "Invalid params",
                 ...(serverState.behavior === "incompatible_initialize"
-                  ? { data: { code: "incompatible_protocol", phase: "initialize" } }
+                  ? {
+                      data: {
+                        code: "incompatible_protocol",
+                        phase: "initialize",
+                        server: { name: "DocWen", version: "0.24.2" },
+                        received_protocol: { name: "docwen.machine", major: 2, minor: 0 },
+                        supported_protocol: { name: "docwen.machine", major: 1, minor: 0 },
+                      },
+                    }
                   : {}),
               },
             }),
@@ -142,8 +153,8 @@ class FakeChild extends EventEmitter {
           major: serverState.behavior === "legacy_protocol" ? 1 : 2,
           minor: serverState.behavior === "future_minor" ? 1 : 0,
         },
-        server: { name: serverState.behavior === "wrong_server" ? "Other" : "DocWen", version: "0.9.0" },
-        methods: [],
+        server: { name: serverState.behavior === "wrong_server" ? "Other" : "DocWen", version: "0.24.2" },
+        methods,
         features: { progress: true, cancellation: true },
         artifact_bundle_schema:
           serverState.behavior === "bundle_v1" ? "docwen.artifact_bundle.v1" : "docwen.artifact_bundle.v3",
@@ -158,14 +169,20 @@ class FakeChild extends EventEmitter {
       }
       if (serverState.behavior === "hang_health") return;
       if (serverState.behavior.startsWith("remote_rpc_cleanup")) {
-        const failure = { code: "conversion_failed", process_cleanup: forgedCleanup() };
+        const failure = {
+          category: "conversion_failed",
+          code: "conversion_failed",
+          message: "private",
+          retryable: false,
+          details: { process_cleanup: forgedCleanup() },
+        };
         queueMicrotask(() =>
           this.stdout.write(
             encodeMachineFrame({
               jsonrpc: "2.0",
               id,
               error: {
-                code: -32000,
+                code: -32603,
                 message: "private remote error",
                 data: serverState.behavior.endsWith("_nested") ? { task_error: failure } : failure,
               },
@@ -177,7 +194,15 @@ class FakeChild extends EventEmitter {
       this.reply(id, { all_ok: true, checks: [] });
       return;
     }
+    if (message.method === "capability/list") {
+      this.reply(id, { capabilities: [transform] });
+      return;
+    }
     if (message.method === "task/plan") {
+      if (serverState.behavior === "changed_input") {
+        const { inputs } = message.params as { inputs: { locator: { path: string } }[] };
+        writeFileSync(inputs[0]!.locator.path, "# other\n");
+      }
       this.taskPlan = message.params as JsonObject;
       this.reply(id, {
         plan_id: "plan.1",
@@ -188,6 +213,7 @@ class FakeChild extends EventEmitter {
               ? "validate.markdown"
               : this.taskPlan.capability_id,
         effective_options: {},
+        warnings: [],
         output_shape: {
           cardinality: "one",
           artifact_kinds: ["document"],
@@ -201,6 +227,10 @@ class FakeChild extends EventEmitter {
     }
     if (message.method === "task/execute") {
       if (this.executionTrace) {
+        if (serverState.stageArtifact) {
+          const output = this.taskPlan!.output as { staging_root: { path: string } };
+          writeFileSync(path.join(output.staging_root.path, serverState.stageArtifact), "x");
+        }
         const [first, ...rest] = this.executionTrace;
         const request = first?.method === "task/execute" ? first : undefined;
         for (const frame of request ? rest : this.executionTrace) {
@@ -240,7 +270,11 @@ class FakeChild extends EventEmitter {
             error: {
               code: "conversion_failed",
               message: "synthetic failure",
-              ...(serverState.behavior === "remote_task_cleanup" ? { process_cleanup: forgedCleanup() } : {}),
+              category: "conversion_failed",
+              retryable: false,
+              ...(serverState.behavior === "remote_task_cleanup"
+                ? { details: { process_cleanup: forgedCleanup() } }
+                : {}),
             },
           }),
         );
@@ -277,7 +311,7 @@ class FakeChild extends EventEmitter {
             schema: "docwen.artifact_bundle.v3",
             bundle_id: "bundle.1",
             task_id: "task.1",
-            producer: { name: "DocWen", product_version: "0.9.0", machine_protocol: "docwen.machine.v2" },
+            producer: { name: "DocWen", product_version: "0.24.2", machine_protocol: "docwen.machine.v2" },
             layout_schema: "docwen.artifact_layout.v1",
             artifacts: [
               {
@@ -387,7 +421,7 @@ function bundle(artifacts: JsonObject[], entries: JsonObject[], relations: JsonO
     schema: "docwen.artifact_bundle.v3",
     bundle_id: "bundle.graph",
     task_id: "task.graph",
-    producer: { name: "DocWen", product_version: "0.9.0", machine_protocol: "docwen.machine.v2" },
+    producer: { name: "DocWen", product_version: "0.24.2", machine_protocol: "docwen.machine.v2" },
     layout_schema: "docwen.artifact_layout.v1",
     artifacts,
     entries,
@@ -441,6 +475,7 @@ describe("DocWen Machine Protocol client", () => {
     });
     serverState.behavior = "normal";
     serverState.cancelRequests = 0;
+    serverState.stageArtifact = "";
     serverState.corruptHash = false;
     serverState.executeSeen = false;
     serverState.requests = [];
@@ -498,6 +533,7 @@ describe("DocWen Machine Protocol client", () => {
     expect(serverState.requests.map((request) => request.method)).toEqual([
       "initialize",
       "health/check",
+      "capability/list",
       "task/plan",
       "task/execute",
     ]);
@@ -518,7 +554,11 @@ describe("DocWen Machine Protocol client", () => {
       await expect(runDocWenMachineTask(invocation.options)).rejects.toMatchObject({
         code: "docwen_machine_protocol_error",
       });
-      expect(serverState.requests.map((request) => request.method)).toEqual(["initialize", "task/plan"]);
+      expect(serverState.requests.map((request) => request.method)).toEqual([
+        "initialize",
+        "capability/list",
+        "task/plan",
+      ]);
       expect(serverState.executeSeen).toBe(false);
     },
   );
@@ -530,7 +570,11 @@ describe("DocWen Machine Protocol client", () => {
       code: "docwen_machine_protocol_error",
       message: "DocWen task requires confirmation before execution.",
     });
-    expect(serverState.requests.map((request) => request.method)).toEqual(["initialize", "task/plan"]);
+    expect(serverState.requests.map((request) => request.method)).toEqual([
+      "initialize",
+      "capability/list",
+      "task/plan",
+    ]);
     expect(serverState.executeSeen).toBe(false);
     expect(await readdir(invocation.options.request.output.staging_root.path)).toEqual([]);
     expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
@@ -577,26 +621,33 @@ describe("DocWen Machine Protocol client", () => {
     [
       "valid/machine.task-failed",
       "docwen_machine_remote:dependency.libreoffice_unavailable",
-      "LibreOffice is unavailable.",
+      { category: "dependency", retryable: true, phase: "task/failed" },
     ],
     [
       "invalid/machine.nonmonotonic-sequence",
       "docwen_machine_protocol_error",
-      "notification sequence is not strictly monotonic",
+      { phase: "task/progress", reason: "unexpected_notification" },
     ],
-    ["invalid/machine.invalid-progress", "docwen_machine_protocol_error", "invalid task progress"],
+    [
+      "invalid/machine.invalid-progress",
+      "docwen_machine_protocol_error",
+      { phase: "receive", reason: "protocol_error" },
+    ],
     [
       "invalid/machine.notification-before-acceptance",
       "docwen_machine_protocol_error",
-      "unexpected JSON-RPC response for task/execute",
+      { phase: "task/progress", reason: "unexpected_notification" },
     ],
-  ])("replays pinned %s through the task client", async (fixture, code, message) => {
+  ] as const)("replays pinned %s through the task client", async (fixture, code, details) => {
     const trace = JSON.parse(
       readFileSync(`contracts/docwen/fixtures/${fixture}.trace.json`, "utf8"),
     ) as JsonObject[];
     spawnMock.mockImplementationOnce(() => new FakeChild(trace));
     const invocation = await taskInvocation();
-    await expect(runDocWenMachineTask(invocation.options)).rejects.toMatchObject({ code, message });
+    const error = await runDocWenMachineTask(invocation.options).catch((reason: unknown) => reason);
+    expect(error).toMatchObject({ code, details });
+    expect(error).not.toMatchObject({ message: "LibreOffice is unavailable." });
+    expect(serverState.requests.filter((request) => request.method === "task/execute")).toHaveLength(1);
   });
 
   it.each(["valid", "missing", "failed", "cancelled"] as const)(
@@ -611,6 +662,7 @@ describe("DocWen Machine Protocol client", () => {
       const invocation = await taskInvocation();
       const terminal = trace[2];
       const params = terminal.params;
+      params.bundle.producer.product_version = "0.24.2";
       if (mode === "failed" || mode === "cancelled") {
         terminal.method = `task/${mode}`;
         delete params.bundle;
@@ -621,7 +673,7 @@ describe("DocWen Machine Protocol client", () => {
       } else {
         // Upstream traces contain illustrative hashes. Bind it to the real staged byte.
         const artifact = params.bundle.artifacts[0];
-        writeFileSync(path.join(invocation.staging, artifact.locator), "x");
+        serverState.stageArtifact = artifact.locator;
         artifact.sha256 = createHash("sha256").update("x").digest("hex");
         if (mode === "valid") params.diagnostics[0].artifact_id = artifact.artifact_id;
       }
@@ -631,8 +683,8 @@ describe("DocWen Machine Protocol client", () => {
         await expect(operation).resolves.toMatchObject({ diagnostics: params.diagnostics });
       } else {
         await expect(operation).rejects.toMatchObject({
-          code: "docwen_machine_protocol_error",
-          message: "terminal diagnostic references an undelivered artifact",
+          code: "docwen_machine_integrity_error",
+          details: { reason: "invalid_diagnostic" },
         });
       }
     },
@@ -664,7 +716,7 @@ describe("DocWen Machine Protocol client", () => {
         params: {},
         timeoutMs: 1_000,
       }),
-    ).rejects.toMatchObject({ code: "docwen_machine_remote:-32602", message: "Invalid params" });
+    ).rejects.toMatchObject({ code: "docwen_machine_remote:rpc_error", details: { phase: "initialize" } });
     expect(serverState.requests.map(({ method }) => method)).toEqual(["initialize"]);
   });
 
@@ -787,6 +839,38 @@ describe("DocWen Machine Protocol client", () => {
     expect(environment.DOCWEN_DATA_DIR).toBe(path.resolve("./selected-profile"));
   });
 
+  it("rechecks the exact input after planning and before submitting work", async () => {
+    serverState.behavior = "changed_input";
+    const { options } = await taskInvocation();
+    await expect(runDocWenMachineTask(options)).rejects.toMatchObject({
+      code: "docwen_machine_integrity_error",
+    });
+    expect(serverState.requests.at(-1)?.method).toBe("task/plan");
+    expect(serverState.executeSeen).toBe(false);
+  });
+
+  it("rejects a nonempty stage before sending a plan", async () => {
+    const { options, staging } = await taskInvocation();
+    writeFileSync(path.join(staging, "prior.md"), "prior");
+    await expect(runDocWenMachineTask(options)).rejects.toMatchObject({
+      code: "docwen_machine_integrity_error",
+    });
+    expect(serverState.requests.map((request) => request.method)).toEqual(["initialize", "capability/list"]);
+    expect(readFileSync(path.join(staging, "prior.md"), "utf8")).toBe("prior");
+  });
+
+  it("keeps a private capture independent of later changes to producer output", async () => {
+    const { options, staging } = await taskInvocation();
+    const result = await runDocWenMachineTask(options);
+    const artifact = result.bundle.artifacts[0]!;
+    const original = path.join(staging, artifact.locator);
+    expect(artifact.absolutePath).not.toBe(original);
+    writeFileSync(original, "new producer content");
+    expect(createHash("sha256").update(readFileSync(artifact.absolutePath)).digest("hex")).toBe(
+      artifact.sha256,
+    );
+  });
+
   it("validates every artifact before returning a completed task", async () => {
     const root = await temporaryRoot();
     const input = path.join(root, "input.md");
@@ -836,7 +920,7 @@ describe("DocWen Machine Protocol client", () => {
       schema: "docwen.artifact_bundle.v3",
       bundle_id: "bundle.v2",
       task_id: "task.graph",
-      producer: { name: "DocWen", product_version: "0.9.0", machine_protocol: "docwen.machine.v2" },
+      producer: { name: "DocWen", product_version: "0.24.2", machine_protocol: "docwen.machine.v2" },
       layout_schema: "docwen.document_node.v1",
       artifacts: [document, manifest],
       entries: [{ artifact_id: "document.1", role: "primary", ordinal: 0, preferred: true }],
@@ -865,7 +949,7 @@ describe("DocWen Machine Protocol client", () => {
 
     delete document.logical_path;
     await expect(validateArtifactBundle(value, root, "task.graph")).rejects.toMatchObject({
-      code: "docwen_machine_protocol_error",
+      code: "docwen_machine_integrity_error",
     });
   });
 
@@ -879,14 +963,20 @@ describe("DocWen Machine Protocol client", () => {
       validateArtifactBundle(bundle(countArtifacts, []), root, "task.graph"),
     ).rejects.toMatchObject({
       code: "docwen_machine_output_limit",
-      details: { artifactCount: 257, artifactCountLimit: 256 },
+      message: "bundle_limit",
     });
 
     const tooLarge = artifact("artifact.large", "large.md", empty);
     tooLarge.size_bytes = 512 * 1024 * 1024 + 1;
-    await expect(validateArtifactBundle(bundle([tooLarge], []), root, "task.graph")).rejects.toMatchObject({
+    await expect(
+      validateArtifactBundle(
+        bundle([tooLarge], [{ artifact_id: "artifact.large", role: "primary", ordinal: 0, preferred: true }]),
+        root,
+        "task.graph",
+      ),
+    ).rejects.toMatchObject({
       code: "docwen_machine_output_limit",
-      details: { artifactBytesLimit: 512 * 1024 * 1024 },
+      message: "bundle_limit",
     });
 
     const aggregate = Array.from({ length: 3 }, (_, index) => {
@@ -894,9 +984,17 @@ describe("DocWen Machine Protocol client", () => {
       value.size_bytes = 400 * 1024 * 1024;
       return value;
     });
-    await expect(validateArtifactBundle(bundle(aggregate, []), root, "task.graph")).rejects.toMatchObject({
+    await expect(
+      validateArtifactBundle(
+        bundle(aggregate, [
+          { artifact_id: "artifact.total.0", role: "primary", ordinal: 0, preferred: true },
+        ]),
+        root,
+        "task.graph",
+      ),
+    ).rejects.toMatchObject({
       code: "docwen_machine_output_limit",
-      details: { artifactBundleBytesLimit: 1024 * 1024 * 1024 },
+      message: "bundle_limit",
     });
   });
 
@@ -928,7 +1026,7 @@ describe("DocWen Machine Protocol client", () => {
       if (phase !== "before_start") controller.abort(timeout);
       await expect(operation).rejects.toBe(timeout);
       expect(terminateProcessTreeMock).toHaveBeenCalledTimes(phase === "before_start" ? 0 : 1);
-      expect(serverState.cancelRequests).toBe(0);
+      expect(serverState.cancelRequests).toBe(phase === "accepted" ? 1 : 0);
     },
   );
 
@@ -1099,7 +1197,12 @@ describe("DocWen Machine Protocol client", () => {
               timeoutMs: 1_000,
             });
       const error = await operation.catch((failure: unknown) => failure);
-      expect(error).toMatchObject({ code: "docwen_machine_remote:conversion_failed" });
+      expect(error).toMatchObject({
+        code:
+          behavior === "remote_rpc_cleanup"
+            ? "docwen_machine_remote:rpc_error"
+            : "docwen_machine_remote:conversion_failed",
+      });
       expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
       const publication = newPublication();
       const wrapped = publicationFailure(publicationFailure(error, publication), publication);

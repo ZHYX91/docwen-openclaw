@@ -8,3 +8,5 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 *.tgz
+src/machine-runtime/
+!vendor/zhyx91-docwen-machine-client-0.1.0.tgz
