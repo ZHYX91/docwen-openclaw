@@ -99,6 +99,7 @@ export async function runPackageAcceptance(environment = process.env) {
     ),
   );
   childEnvironment.DOCWEN_MACHINE_D2_CANDIDATE = candidate.binaryPath;
+  childEnvironment.DOCWEN_TEST_VERSION = candidate.productVersion;
   const work = createReleaseWork(repositoryRoot);
   let success = false;
   try {

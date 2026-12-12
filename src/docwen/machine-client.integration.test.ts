@@ -12,6 +12,8 @@ import type * as PackagedMachineClient from "./machine-client.js";
 import { NEUTRAL_DOCUMENT, NUMBERING_PLAN } from "./test-fixtures.js";
 
 const candidate = process.env.DOCWEN_MACHINE_D2_CANDIDATE;
+const expectedVersion = process.env.DOCWEN_TEST_VERSION;
+if (candidate && !expectedVersion) throw new Error("Packaged acceptance requires a verified DocWen version.");
 const pluginRoot = process.env.DOCWEN_PLUGIN_D2_ROOT;
 if (candidate && !pluginRoot) throw new Error("Packaged acceptance requires the verified plugin archive.");
 const packagedClient: typeof PackagedMachineClient | undefined = candidate
@@ -54,12 +56,13 @@ describe.skipIf(!candidate)("DocWen Machine Protocol v2 packaged exact-two clien
     const tools: typeof PackagedTools = await import(
       pathToFileURL(join(pluginRoot!, "dist/docwen/client.js")).href
     );
-    const { result } = await packagedClient!.runDocWenMachineQuery({
+    const { initialize, result } = await packagedClient!.runDocWenMachineQuery({
       binaryPath: await resolveDocWenBinary(candidate!),
       method: "capability/list",
       params: {},
       timeoutMs: 60_000,
     });
+    expect(initialize.server).toMatchObject({ version: expectedVersion });
     const supported = new Set(Object.values(tools.clientTesting.inputMediaTypes));
     const capabilities = result.capabilities as PackagedMachineClient.JsonObject[];
     expect(capabilities.length).toBeGreaterThan(0);
@@ -103,6 +106,7 @@ describe.skipIf(!candidate)("DocWen Machine Protocol v2 packaged exact-two clien
         },
       });
 
+      expect(result.bundle.producer.product_version).toBe(expectedVersion);
       const artifact = result.bundle.artifacts[0];
       expect(artifact?.kind).toBe("document");
       const output = await readFile(artifact!.absolutePath);
@@ -140,6 +144,7 @@ describe.skipIf(!candidate)("DocWen Machine Protocol v2 packaged exact-two clien
         },
       });
 
+      expect(roundTrip.bundle.producer.product_version).toBe(expectedVersion);
       const markdownArtifact = roundTrip.bundle.artifacts[0];
       expect(markdownArtifact?.media_type).toBe("text/markdown");
       const markdown = await readFile(markdownArtifact!.absolutePath);
