@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFileSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, rename } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { PassThrough } from "node:stream";
@@ -96,6 +96,49 @@ async function temporaryRoot(): Promise<string> {
   temporaryRoots.push(root);
   return root;
 }
+
+const xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const merges = [
+  {
+    tool: "docwen_merge_pdfs",
+    id: "merge.pdf.documents",
+    inputs: ["a.pdf", "b.pdf"],
+    media: ["application/pdf"],
+    output: "output.pdf",
+    resultType: "application/pdf",
+    properties: {},
+    params: {},
+    options: {},
+  },
+  {
+    tool: "docwen_merge_tables",
+    id: "merge.xlsx.tables",
+    inputs: ["a.xlsx", "b.xlsx"],
+    media: [xlsx],
+    output: "output.xlsx",
+    resultType: xlsx,
+    properties: {
+      merge_mode: { type: "string", enum: ["row", "col", "cell"], default: "cell" },
+      offset_range: { type: "integer", minimum: 0, maximum: 50, default: 10 },
+    },
+    params: { mode: "row", offsetRange: 3 },
+    options: { merge_mode: "row", offset_range: 3 },
+  },
+  {
+    tool: "docwen_merge_images_to_tiff",
+    id: "merge.images.to_tiff",
+    inputs: ["a.png", "b.jpg"],
+    media: ["image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp", "image/tiff"],
+    output: "output.tif",
+    resultType: "image/tiff",
+    properties: {
+      mode: { type: "string", enum: ["smart", "rgb", "RGB"], default: "smart" },
+      keep_alpha: { type: "boolean", default: true },
+    },
+    params: { mode: "rgb", keepAlpha: false },
+    options: { mode: "rgb", keep_alpha: false },
+  },
+] as const;
 
 class FakeChild extends EventEmitter {
   readonly stdin = new PassThrough();
@@ -223,7 +266,30 @@ class FakeChild extends EventEmitter {
       this.reply(id, { all_ok: true, checks: [] });
       return;
     }
+    const merge = merges.find((item) => item.tool === serverState.behavior);
+    const image = merge?.resultType === "image/tiff";
+    const kind = image ? "resource" : "document";
+    const shape = { ...transform.output_shape, artifact_kinds: [kind] };
     if (message.method === "capability/list") {
+      if (merge) {
+        this.reply(id, {
+          capabilities: [
+            {
+              ...transform,
+              capability_id: merge.id,
+              operation: "merge",
+              input_shape: {
+                undeclared_roles: "reject",
+                slots: [{ role: "source", kind: "resource", media_types: merge.media, min_items: 2 }],
+              },
+              output_media_types: [merge.resultType],
+              output_shape: shape,
+              options_schema: { ...transform.options_schema, properties: merge.properties },
+            },
+          ],
+        });
+        return;
+      }
       const route = structuredClone(transform);
       const capabilities = [route];
       switch (serverState.behavior) {
@@ -259,12 +325,7 @@ class FakeChild extends EventEmitter {
               : this.taskPlan.capability_id,
         effective_options: this.taskPlan.options,
         warnings: [],
-        output_shape: {
-          cardinality: "one",
-          artifact_kinds: ["document"],
-          relation_types: [],
-          atomic_bundle: true,
-        },
+        output_shape: shape,
         limitations: [],
         requires_confirmation: serverState.behavior === "plan_requires_confirmation",
       });
@@ -340,7 +401,8 @@ class FakeChild extends EventEmitter {
         );
       }
       const output = ((this.taskPlan!.output as JsonObject).staging_root as JsonObject).path as string;
-      const artifactPath = path.join(output, "output.md");
+      const filename = merge?.output ?? "output.md";
+      const artifactPath = path.join(output, filename);
       const bytes = Buffer.from("# output\n", "utf8");
       writeFileSync(artifactPath, bytes);
       const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -361,16 +423,18 @@ class FakeChild extends EventEmitter {
             artifacts: [
               {
                 artifact_id: "artifact.1",
-                kind: "document",
-                locator: "output.md",
-                logical_path: "output.md",
-                suggested_name: "output.md",
-                media_type: "text/markdown",
+                kind,
+                locator: filename,
+                logical_path: filename,
+                suggested_name: filename,
+                media_type: merge?.resultType ?? "text/markdown",
                 size_bytes: bytes.length,
                 sha256: serverState.corruptHash ? "0".repeat(64) : sha256,
               },
             ],
-            entries: [{ artifact_id: "artifact.1", role: "primary", ordinal: 0, preferred: true }],
+            entries: [
+              { artifact_id: "artifact.1", role: image ? "image" : "primary", ordinal: 0, preferred: true },
+            ],
             relations: [],
           },
           diagnostics: [],
@@ -1222,6 +1286,40 @@ describe("DocWen Machine Protocol client", () => {
       if (scenario === "timeout") expect(summary.timeout_ms).toBe(20);
       expect(terminateProcessTreeMock).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it.each(merges)("plans and publishes two ordered sources through $tool", async (merge) => {
+    const root = await realpath(await temporaryRoot());
+    const binaryPath = path.join(root, process.platform === "win32" ? "DocWenCLI.exe" : "DocWenCLI");
+    writeFileSync(binaryPath, "synthetic", { mode: 0o700 });
+    const inputs = merge.inputs.map((logicalPath) => {
+      const file = path.join(root, logicalPath);
+      writeFileSync(file, logicalPath);
+      return { file, logicalPath, kind: "resource", role: "source" };
+    });
+    const outputDir = path.join(root, "merged");
+    serverState.behavior = merge.tool;
+    const result = await executeDocWenTool(
+      merge.tool,
+      { inputs, outputDir, ...merge.params },
+      { binaryPath, writeTools: [merge.tool] },
+    );
+    const output = path.join(outputDir, merge.output);
+    expect(result).toMatchObject({
+      status: "success",
+      output: { preferred_artifact: output, artifacts: [output] },
+    });
+    expect(serverState.requests.find((item) => item.method === "task/plan")?.params).toMatchObject({
+      capability_id: merge.id,
+      options: merge.options,
+      inputs: merge.inputs.map((logical_path, index) => ({
+        logical_path,
+        role: "source",
+        kind: "resource",
+        media_type: merge.media[index] ?? merge.media[0],
+      })),
+    });
+    expect(readFileSync(output, "utf8")).toBe("# output\n");
   });
 
   it.each(["late owner", "replaced workspace", "late callback", "lost owner"])(
